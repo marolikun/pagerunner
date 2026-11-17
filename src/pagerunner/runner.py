@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import contextlib
+import random
+import re
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+from playwright.sync_api import Page
+
+from .config import Settings
+from .errors import RunnerError
+from .executor.browser import BrowserSession
+from .executor.steps.form_submit import run_form_submit
+from .inbound.validator import validate_job
+from .models.job import Job
+from .models.result import ErrorPayload, Result
+from .session.profile import ProfileStore
+
+_RETRYABLE_TAXONOMIES = frozenset({"timeout", "network_error"})
+_STAGE_B_TAXONOMIES = frozenset({"stage_b_required", "captcha_unsolvable", "bot_detection"})
+_MAX_ATTEMPTS = 2
+
+
+def run_job(
+    raw: dict[str, Any],
+    settings: Settings,
+    *,
+    store: ProfileStore | None = None,
+    rng: random.Random | None = None,
+) -> Result:
+    """Validate, execute and verify one job; map errors onto the result contract."""
+    started_at = datetime.now(UTC)
+    job_id = str(raw.get("job_id") or "unknown")
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        try:
+            job = validate_job(raw)
+            active_store = store if store is not None else ProfileStore(settings.profile_dir)
+            active_store.ensure_private()
+            active_rng = rng if rng is not None else random.Random()
+            final_url, screenshot = _execute(job, settings, active_store, active_rng)
+            return Result(
+                job_id=job.job_id,
+                status="success",
+                screenshot=screenshot,
+                final_url=final_url,
+                started_at=started_at,
+                finished_at=datetime.now(UTC),
+            )
+        except RunnerError as exc:
+            if exc.taxonomy not in _RETRYABLE_TAXONOMIES or attempt == _MAX_ATTEMPTS:
+                return _failure_result(job_id, exc, started_at)
+            time.sleep(2.0 * attempt)
+    raise RuntimeError("unreachable: attempt loop always returns")
+
+
+def _execute(
+    job: Job, settings: Settings, store: ProfileStore, rng: random.Random
+) -> tuple[str | None, str | None]:
+    try:
+        session = BrowserSession.launch(settings)
+    except Exception as exc:
+        raise RunnerError(f"browser session failed to start: {exc}") from exc
+    try:
+        run_form_submit(session.page, job, store, rng)
+        screenshot = _capture_screenshot(session.page, settings, job.job_id)
+        return session.page.url, screenshot
+    except RunnerError as exc:
+        with contextlib.suppress(Exception):
+            exc.details["screenshot"] = _capture_screenshot(session.page, settings, job.job_id)
+        raise
+    finally:
+        session.close()
+
+
+def _capture_screenshot(page: Page, settings: Settings, job_id: str) -> str:
+    settings.artifact_dir.mkdir(parents=True, exist_ok=True)
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job_id)
+    path = settings.artifact_dir / f"{safe_id}.png"
+    page.screenshot(path=str(path), full_page=True)
+    return str(path)
+
+
+def _failure_result(job_id: str, error: RunnerError, started_at: datetime) -> Result:
+    status = "stage_b_required" if error.taxonomy in _STAGE_B_TAXONOMIES else "failed"
+    payload = error.to_dict(job_id)
+    screenshot = payload.get("screenshot")
+    screenshot_path = screenshot if isinstance(screenshot, str) else None
+    return Result(
+        job_id=job_id,
+        status=status,
+        error=ErrorPayload(
+            taxonomy=error.taxonomy,
+            message=error.message,
+            job_id=job_id,
+            details=error.details,
+            screenshot=screenshot_path,
+        ),
+        screenshot=screenshot_path,
+        started_at=started_at,
+        finished_at=datetime.now(UTC),
+    )

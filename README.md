@@ -57,7 +57,7 @@ cp examples/profile_store.example.json data/profile/values.json
 # terminal 3: execute one job
 PAGE_RUNNER_PROFILE_DIR="$PWD/data/profile" \
 PAGE_RUNNER_ARTIFACT_DIR="$PWD/artifacts" \
-python -m pagerunner --once --job-file examples/job_mock_success.json
+python -m pagerunner --job-file examples/job_mock_success.json
 ```
 
 Expected output: a JSON result with `"status": "success"` and a screenshot under

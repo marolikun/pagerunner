@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
+
+
+def _default_profile_dir() -> Path:
+    return Path("~/.local/share/pagerunner/profile").expanduser()
+
+
+def _default_artifact_dir() -> Path:
+    return Path("~/.local/share/pagerunner/artifacts").expanduser()
+
+
+@dataclass(frozen=True)
+class Settings:
+    job_endpoint: str | None = None
+    result_endpoint: str | None = None
+    api_key: str | None = None
+    profile_dir: Path = field(default_factory=_default_profile_dir)
+    artifact_dir: Path = field(default_factory=_default_artifact_dir)
+    headless: bool = False
+    job_timeout_s: int = 300
+    poll_interval_s: float = 5.0
+    health_host: str = "127.0.0.1"
+    health_port: int = 8080
+    max_concurrency: int = 1
+
+
+def _parse_bool(raw: str) -> bool:
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def load_settings(
+    env: Mapping[str, str] | None = None,
+    env_file: str | Path | None = None,
+) -> Settings:
+    """Load settings from a mapping, or from the process environment / a dotenv file."""
+    source: Mapping[str, str]
+    if env is not None:
+        source = env
+    else:
+        if env_file is not None:
+            load_dotenv(env_file, override=False)
+        else:
+            load_dotenv(override=False)
+        source = os.environ
+
+    def get(name: str, default: str) -> str:
+        value = source.get(name)
+        if value is None or value == "":
+            return default
+        return value
+
+    health_host = get("PAGE_RUNNER_HEALTH_HOST", "127.0.0.1")
+    if health_host not in _LOOPBACK_HOSTS:
+        raise ValueError(
+            "PAGE_RUNNER_HEALTH_HOST must be a loopback address "
+            f"(one of {sorted(_LOOPBACK_HOSTS)}), got {health_host!r}"
+        )
+    return Settings(
+        job_endpoint=get("PAGE_RUNNER_JOB_ENDPOINT", "") or None,
+        result_endpoint=get("PAGE_RUNNER_RESULT_ENDPOINT", "") or None,
+        api_key=get("PAGE_RUNNER_API_KEY", "") or None,
+        profile_dir=Path(get("PAGE_RUNNER_PROFILE_DIR", str(_default_profile_dir()))).expanduser(),
+        artifact_dir=Path(
+            get("PAGE_RUNNER_ARTIFACT_DIR", str(_default_artifact_dir()))
+        ).expanduser(),
+        headless=_parse_bool(get("PAGE_RUNNER_HEADLESS", "false")),
+        job_timeout_s=int(get("PAGE_RUNNER_JOB_TIMEOUT_S", "300")),
+        poll_interval_s=float(get("PAGE_RUNNER_POLL_INTERVAL_S", "5")),
+        health_host=health_host,
+        health_port=int(get("PAGE_RUNNER_HEALTH_PORT", "8080")),
+        max_concurrency=int(get("PAGE_RUNNER_MAX_CONCURRENCY", "1")),
+    )

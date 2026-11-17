@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+from typing import Any
+
+
+class RunnerError(Exception):
+    """Base error carrying a machine-readable taxonomy code."""
+
+    taxonomy = "runner_error"
+
+    def __init__(self, message: str, *, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.details: dict[str, Any] = details if details is not None else {}
+
+    def to_dict(self, job_id: str, screenshot: str | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "taxonomy": self.taxonomy,
+            "message": self.message,
+            "job_id": job_id,
+        }
+        if self.details:
+            payload["details"] = self.details
+        if screenshot is not None:
+            payload["screenshot"] = screenshot
+        return payload
+
+
+class JobRejected(RunnerError):
+    """Inbound validation failed (schema or stage C)."""
+
+    taxonomy = "job_rejected"
+
+
+class SelectorNotFound(RunnerError):
+    taxonomy = "selector_not_found"
+
+
+class PageStructureChanged(RunnerError):
+    taxonomy = "page_structure_changed"
+
+
+class RunnerTimeout(RunnerError):
+    taxonomy = "timeout"
+
+
+class NetworkFailure(RunnerError):
+    taxonomy = "network_error"
+
+
+class CaptchaUnsolvable(RunnerError):
+    taxonomy = "captcha_unsolvable"
+
+
+class BotDetection(RunnerError):
+    taxonomy = "bot_detection"
+
+
+class StageBRequired(RunnerError):
+    taxonomy = "stage_b_required"
+
+
+class ProfileValueMissing(RunnerError):
+    taxonomy = "profile_value_missing"

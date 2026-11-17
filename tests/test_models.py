@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+from pydantic import ValidationError
+
+from pagerunner.models import ErrorPayload, Job, Result
+
+
+def _valid_job_raw() -> dict[str, object]:
+    return {
+        "job_id": "job-123",
+        "type": "form_submit",
+        "url": "https://example.com/form",
+        "cookie_banner_selector": "#accept",
+        "fields": [{"selector": "#email", "value_ref": "email"}],
+        "submit_selector": "#submit",
+        "success_text": "Danke",
+        "timeout_s": 60,
+    }
+
+
+def test_job_parses_and_roundtrips() -> None:
+    job = Job.model_validate(_valid_job_raw())
+    assert job.job_id == "job-123"
+    assert Job.model_validate_json(job.model_dump_json()) == job
+
+
+def test_job_requires_success_signal() -> None:
+    raw = _valid_job_raw()
+    raw.pop("success_text")
+    with pytest.raises(ValidationError):
+        Job.model_validate(raw)
+
+
+def test_job_rejects_unsafe_job_id() -> None:
+    raw = _valid_job_raw()
+    raw["job_id"] = "bad id; rm -rf"
+    with pytest.raises(ValidationError):
+        Job.model_validate(raw)
+
+
+def test_result_serializes_to_json() -> None:
+    now = datetime.now(UTC)
+    result = Result(
+        job_id="job-123",
+        status="failed",
+        error=ErrorPayload(taxonomy="selector_not_found", message="missing", job_id="job-123"),
+        screenshot="/tmp/a.png",
+        started_at=now,
+        finished_at=now,
+    )
+    payload = result.model_dump(mode="json")
+    assert payload["status"] == "failed"
+    assert payload["error"]["taxonomy"] == "selector_not_found"
+    assert result.duration_s >= 0
