@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Mock Formular</title>
+</head>
+<body>
+  <div id="cookie-banner" style="position:fixed;bottom:0;left:0;right:0;background:#eeeeee;padding:8px;">
+    <span>Wir verwenden Cookies.</span>
+    <button id="cookie-accept" type="button">Alle akzeptieren</button>
+  </div>
+  <h1>Kontaktformular (Mock)</h1>
+  <form action="success.html" method="get">
+    <label>Name <input id="name" name="name" type="text"></label><br>
+    <label>E-Mail <input id="email" name="email" type="email"></label><br>
+    <label>Nachricht <input id="message" name="message" type="text"></label><br>
+    <button id="submit" type="submit">Absenden</button>
+  </form>
+  <script>
+    document.getElementById("cookie-accept").addEventListener("click", function () {
+      document.getElementById("cookie-banner").style.display = "none";
+    });
+  </script>
+</body>
+</html>

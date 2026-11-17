@@ -1,0 +1,14 @@
+{
+  "job_id": "mock-success-0001",
+  "type": "form_submit",
+  "url": "http://127.0.0.1:8765/index.html",
+  "cookie_banner_selector": "#cookie-accept",
+  "fields": [
+    {"selector": "#name", "value_ref": "name", "action": "fill"},
+    {"selector": "#email", "value_ref": "email", "action": "fill"},
+    {"selector": "#message", "value_ref": "message", "action": "fill"}
+  ],
+  "submit_selector": "#submit",
+  "success_text": "Vielen Dank",
+  "timeout_s": 60
+}

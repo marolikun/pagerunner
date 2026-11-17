@@ -1,0 +1,152 @@
+# PageRunner — Architecture
+
+Living documentation. Keep this file in sync with the code.
+
+## 1. Mission and scope
+
+PageRunner is a local, outbound-only browser-automation runner. An external orchestrator
+hands it jobs (JSON), the runner executes them with Playwright/Chromium in a persistent,
+protected local profile and reports results (JSON + screenshot) back. The runner is
+deterministic and needs no LLM at runtime.
+
+Non-goals: logins, banking, payments, mass operation/scraping, public reachability,
+inbound ports, LLM at runtime.
+
+## 2. Component overview
+
+```
+                 ┌──────────────────────────────────────────────┐
+                 │                  PageRunner                   │
+   orchestrator  │  inbound.poller ──► inbound.validator        │
+   (external) ──►│       │                  │ stage C reject   │──► result (rejected)
+   GET jobs     │       ▼                  ▼                  │
+   (outbound)   │  runner.run_job ──► executor (Playwright)   │
+                │       │  BrowserSession (persistent profile)│
+                │       │  steps.form_submit: cookie banner,    │
+                │       │  fill fields, captcha gate, submit,   │
+                │       │  verify success text/URL               │
+                │       ▼                  │                  │
+                │  report.reporter ────────┘                  │
+   POST result  │  health (loopback only)                      │
+   (outbound) ◄─┘                                          │
+                 └──────────────────────────────────────────────┘
+                          │ all arrows point OUT of the runner
+```
+
+| Component | Module | Responsibility |
+| --- | --- | --- |
+| Job inbound | `inbound/poller.py` | Outbound GET of the next job; network errors → `network_error` with backoff |
+| Validation | `inbound/validator.py` | Schema validation + stage C rejection (login/banking/payment/credentials), HTTPS-only except localhost |
+| Orchestration | `runner.py` | Per-job lifecycle, retry policy, taxonomy → status mapping, screenshot capture |
+| Executor | `executor/` | Persistent Chromium context (headful under Xvfb), anti-detect init script, human-like timing, `form_submit` steps with per-step verification |
+| Session | `session/profile.py` | Local value store (`values.json`, dir `0700`, file `0600`); jobs only carry `value_ref` |
+| Reporting | `report/reporter.py` | Outbound POST of result JSON + screenshot (multipart) |
+| Health | `health.py` | `GET /health` on loopback only (host enforced in config) |
+
+## 3. Contracts
+
+### Job (inbound, validated by `models/job.py`)
+
+```json
+{
+  "job_id": "mock-success-0001",
+  "type": "form_submit",
+  "url": "https://example.org/form",
+  "cookie_banner_selector": "#cookie-accept",
+  "fields": [
+    {"selector": "#name", "value_ref": "name", "action": "fill"},
+    {"selector": "#tos", "value_ref": "tos_accepted", "action": "check"}
+  ],
+  "submit_selector": "#submit",
+  "success_text": "Thank you",
+  "captcha": {"selector": "#captcha-box", "kind": "checkbox", "challenge_selector": "#captcha-challenge"},
+  "timeout_s": 120
+}
+```
+
+- `value_ref` never contains the value itself; it is resolved locally from
+  `<profile_dir>/values.json`.
+- At least one of `success_text` / `success_url_contains` is required — every job must
+  be verifiable.
+
+### Result (outbound, `models/result.py`)
+
+```json
+{
+  "job_id": "mock-success-0001",
+  "status": "success | failed | stage_b_required",
+  "error": {"taxonomy": "selector_not_found", "message": "...", "job_id": "...", "details": {}, "screenshot": "/path/shot.png"},
+  "screenshot": "/path/shot.png",
+  "final_url": "https://example.org/thanks",
+  "started_at": "2026-11-17T06:00:00+00:00",
+  "finished_at": "2026-11-17T06:01:00+00:00"
+}
+```
+
+## 4. Autonomy stages (binding)
+
+- **Stage A**: defined forms are filled, submitted and verified automatically.
+- **Stage B**: captcha gates / unsolvable hurdles / bot detection → abort, report
+  `stage_b_required` (taxonomy `captcha_unsolvable` / `bot_detection` map to this
+  status). The runner never fights bot detection in a loop.
+- **Stage C**: jobs with login, passwords, banking or payments are rejected during
+  inbound validation (`job_rejected`) — never at runtime, never via re-asking.
+
+## 5. Error taxonomy
+
+| Taxonomy | Meaning | Runner behaviour |
+| --- | --- | --- |
+| `job_rejected` | schema invalid or stage C | abort, no browser started |
+| `selector_not_found` | expected selector missing | abort, screenshot attached |
+| `page_structure_changed` | verification of a step failed | abort, screenshot attached |
+| `timeout` | navigation/success wait exceeded | one retry, then report `failed` |
+| `network_error` | HTTP/navigation failure | retry with backoff, then report `failed` |
+| `captcha_unsolvable` | captcha gate not solvable | abort → status `stage_b_required` |
+| `bot_detection` | e.g. HTTP 403 wall | abort → status `stage_b_required` |
+| `stage_b_required` | user must finish manually | reported as status `stage_b_required` |
+| `profile_value_missing` | `value_ref` not in local store | abort, no secret material in the payload |
+
+Every error payload contains `job_id`, `message`, optional `details` and a
+`screenshot` reference when a page was available.
+
+## 6. Security model
+
+- **Outbound-only**: the runner initiates all connections. The only socket it opens is
+  the health endpoint, bound to loopback; `PAGE_RUNNER_HEALTH_HOST` is validated at
+  startup and refuses non-loopback values.
+- **Secrets**: `PAGE_RUNNER_API_KEY` comes from the environment / a `0600` env file
+  (`/etc/pagerunner/env`); never in code, jobs, logs or commits. CI tokens are
+  read-only (`permissions: contents: read`).
+- **Personal data**: only inside the protected profile directory (mode `0700`, value
+  store `0600`). Jobs contain `value_ref` placeholders; error details deliberately
+  avoid echoing field values (only lengths).
+- **Stage C**: credential-like `value_ref`s and login/banking/payment URLs are rejected
+  in `inbound/validator.py`; plain HTTP is only allowed for localhost.
+- **Dependencies**: pinned in `requirements.txt` / `requirements-dev.txt`; CI runs
+  ruff, black, mypy and pytest on every PR; pre-commit runs secret scanners.
+- **Hardening of the browser session**: persistent profile, normal user agent,
+  `navigator.webdriver` neutralized via init script,
+  `--disable-blink-features=AutomationControlled`, randomized 0.3–1.5 s pauses,
+  human-like mouse movement and scrolling.
+
+## 7. Operations
+
+- systemd unit `deploy/pagerunner.service`: dedicated `pagerunner` user,
+  `EnvironmentFile=/etc/pagerunner/env`, `Restart=on-failure`, `KillMode=mixed`
+  (cleans up hanging Chromium processes), headful via `xvfb-run -a`.
+- Logs: structured JSON to stdout → journald, correlation via `job_id`
+  (`logging_config.JsonFormatter`).
+- Health: `curl http://127.0.0.1:8080/health` → version, last poll, queue length,
+  processed jobs. Verify no public listener with `ss -tlnp`.
+- Concurrency: MVP runs one job at a time (`PAGE_RUNNER_MAX_CONCURRENCY=1`).
+- Update: `git pull` in `/opt/pagerunner` + `systemctl restart pagerunner`.
+
+## 8. Testing strategy
+
+- Unit: schema validation, stage C rules, error taxonomy, config guards, profile store
+  permissions, poller/reporter against `httpx.MockTransport`, health endpoint.
+- Integration (`pytest -m integration`): full `run_job` against `mocksite/` served on
+  `127.0.0.1` — success path, broken selector (`selector_not_found` + screenshot),
+  unsolvable captcha (`stage_b_required`). Auto-skipped without a chromium build.
+- CI (`.github/workflows/ci.yml`): ruff, black, mypy, pytest incl. chromium on
+  `ubuntu-latest`, read-only token.

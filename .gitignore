@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Tooling caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.playwright/
+
+# Local runtime data (browser profile, value store, artifacts, logs) — never commit
+.env
+.env.*
+data/
+artifacts/
+*.log
+
+# OS
+.DS_Store

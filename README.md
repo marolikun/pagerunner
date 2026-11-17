@@ -1,0 +1,155 @@
+# PageRunner
+
+Outbound-only local browser-automation runner written in Python (Playwright/Chromium).
+It executes web jobs (e.g. form submissions) on behalf of a user and reports the result
+back to an orchestrator. Every connection is initiated by the runner — there are
+**no inbound ports** and the runner is never publicly reachable.
+
+## Architecture principles
+
+- **Outbound-only**: job polling, result reporting and all web traffic are initiated by
+  the runner itself. No listening sockets except a loopback-only health endpoint.
+- **Defined contracts**: jobs and results are validated JSON schemas
+  (see `src/pagerunner/models/`). No chat tooling is used as a transport.
+- **Autonomy stages**:
+  - Stage A (default): fill and submit defined forms automatically and verify success.
+  - Stage B: at captcha gates or bot-detection signs the runner aborts and reports
+    `stage_b_required` — the user finishes the step on their own device.
+  - Stage C (rejected at inbound validation): jobs involving logins, passwords,
+    banking or payments are refused before any browser is started.
+- **Secrets** only via environment / secret store — never in code, jobs, logs or git
+  history.
+- **Personal data** lives only in the local protected browser profile
+  (`values.json`, directory mode `0700`); jobs reference values via `value_ref` only.
+- **Headful under Xvfb** with a persistent Chromium profile, a normal user agent and
+  `navigator.webdriver` neutralized, plus randomized human-like timing.
+
+## Quickstart (15 minutes)
+
+Prerequisites: Python 3.12+ and pip. On Raspberry Pi OS additionally:
+
+```bash
+sudo apt-get update
+python3 -m playwright install --with-deps chromium   # after the venv step below
+sudo apt-get install -y xvfb                          # for headful-under-Xvfb
+```
+
+```bash
+git clone https://github.com/marolikun/pagerunner.git
+cd pagerunner
+python3.12 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+pip install -e .
+python -m playwright install chromium
+```
+
+Run the MVP end-to-end against the bundled mock site (fully offline, synthetic data):
+
+```bash
+# terminal 1: serve the mock site on 127.0.0.1
+python -m http.server 8765 --bind 127.0.0.1 --directory mocksite
+
+# terminal 2: local profile store with synthetic values
+mkdir -p data/profile
+cp examples/profile_store.example.json data/profile/values.json
+
+# terminal 3: execute one job
+PAGE_RUNNER_PROFILE_DIR="$PWD/data/profile" \
+PAGE_RUNNER_ARTIFACT_DIR="$PWD/artifacts" \
+python -m pagerunner --once --job-file examples/job_mock_success.json
+```
+
+Expected output: a JSON result with `"status": "success"` and a screenshot under
+`artifacts/`. `examples/job_mock_captcha.json` demonstrates the `stage_b_required`
+path, a job with a broken selector demonstrates `selector_not_found`.
+
+## Configuration
+
+Everything is configured via environment variables — see
+[`examples/env.example`](examples/env.example). Never commit real values.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PAGE_RUNNER_JOB_ENDPOINT` | — | URL polled for the next job (outbound GET) |
+| `PAGE_RUNNER_RESULT_ENDPOINT` | — | URL results (JSON + screenshot) are posted to |
+| `PAGE_RUNNER_API_KEY` | — | Bearer token for both endpoints (secret) |
+| `PAGE_RUNNER_PROFILE_DIR` | `~/.local/share/pagerunner/profile` | Persistent Chromium profile + `values.json` (mode `0700`) |
+| `PAGE_RUNNER_ARTIFACT_DIR` | `~/.local/share/pagerunner/artifacts` | Screenshots / evidence |
+| `PAGE_RUNNER_HEADLESS` | `false` | `true` for headless; default is headful under Xvfb |
+| `PAGE_RUNNER_JOB_TIMEOUT_S` | `300` | Per-job timeout (seconds) |
+| `PAGE_RUNNER_POLL_INTERVAL_S` | `5` | Job poll interval (seconds) |
+| `PAGE_RUNNER_HEALTH_HOST` | `127.0.0.1` | Loopback only — enforced at startup |
+| `PAGE_RUNNER_HEALTH_PORT` | `8080` | Health endpoint port |
+
+## Running as a systemd service
+
+```bash
+sudo useradd --system --home /var/lib/pagerunner --shell /usr/sbin/nologin pagerunner
+sudo mkdir -p /opt/pagerunner /etc/pagerunner /var/lib/pagerunner
+# deploy the code (git pull in place, see "Updating")
+sudo cp examples/env.example /etc/pagerunner/env    # then fill in real values
+sudo chown root:pagerunner /etc/pagerunner/env
+sudo chmod 600 /etc/pagerunner/env
+sudo cp deploy/pagerunner.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pagerunner
+journalctl -u pagerunner -f                          # structured JSON logs
+```
+
+The unit runs the runner via `xvfb-run` (headful Chromium), restarts on failure and
+uses `KillMode=mixed` so hanging Chromium child processes are cleaned up on stop.
+
+## Security checks
+
+- Verify that no inbound listener exists:
+  `ss -tlnp | grep pagerunner` must only ever show `127.0.0.1:8080` (health).
+  The runner itself opens no server port.
+- The health endpoint refuses non-loopback bind addresses at startup
+  (see `PAGE_RUNNER_HEALTH_HOST`).
+- Secrets live in `/etc/pagerunner/env` (`0600`, root-owned) or the environment —
+  never in the repo. Pre-commit hooks include `detect-private-key` and
+  `detect-aws-credentials`.
+- Stage C jobs (login/banking/payment/credential fields) are rejected during inbound
+  validation, before any browser is launched.
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+pre-commit install
+ruff check . && black --check . && mypy && pytest -q
+```
+
+Tests marked `integration` (`pytest -m integration`) run the executor end-to-end
+against `mocksite/` and need a Playwright chromium build; they are skipped
+automatically when chromium is unavailable. CI runs the full suite.
+
+## Repository layout
+
+```
+├── src/pagerunner/        # the runner package
+│   ├── models/            # job + result JSON contracts (pydantic)
+│   ├── inbound/           # job polling + validation (stage C rejection)
+│   ├── executor/          # Playwright session, human-like timing, form_submit steps
+│   ├── session/           # protected local profile / value store
+│   ├── report/            # result reporting (JSON + screenshot)
+│   ├── health.py          # loopback-only health endpoint
+│   └── runner.py          # per-job orchestration + error taxonomy mapping
+├── tests/                 # unit tests + integration smoke tests
+├── mocksite/              # local mock site for offline end-to-end tests
+├── examples/              # example jobs, env template, synthetic profile store
+├── deploy/                # systemd unit
+└── docs/architecture.md   # living architecture documentation
+```
+
+## Updating
+
+```bash
+cd /opt/pagerunner
+sudo git pull
+sudo systemctl restart pagerunner
+```
+
+See [docs/architecture.md](docs/architecture.md) for contracts, the error taxonomy and
+the security model.
