@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+import random
+import threading
+from collections.abc import Iterator
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from pagerunner.config import Settings
+from pagerunner.session.profile import ProfileStore
+
+MOCKSITE_DIR = Path(__file__).resolve().parent.parent / "mocksite"
+
+SYNTHETIC_VALUES = {
+    "name": "Erika Musterfrau",
+    "email": "erika@example.invalid",
+    "message": "Hallo von der Mock-Seite",
+}
+
+
+class _QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        profile_dir=tmp_path / "profile",
+        artifact_dir=tmp_path / "artifacts",
+        headless=True,
+        job_timeout_s=30,
+        poll_interval_s=0.1,
+        health_port=0,
+    )
+
+
+@pytest.fixture
+def store(settings: Settings) -> ProfileStore:
+    profile_store = ProfileStore(settings.profile_dir)
+    profile_store.save(SYNTHETIC_VALUES)
+    return profile_store
+
+
+@pytest.fixture
+def rng() -> random.Random:
+    return random.Random(20260117)
+
+
+@pytest.fixture(scope="session")
+def browser_available() -> bool:
+    try:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            browser.close()
+    except Exception:
+        return False
+    return True
+
+
+@pytest.fixture(scope="module")
+def mocksite_base() -> Iterator[str]:
+    handler = partial(_QuietHandler, directory=str(MOCKSITE_DIR))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()

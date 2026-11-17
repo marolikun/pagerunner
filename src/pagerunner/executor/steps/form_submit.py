@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import random
+import time
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+from ...errors import (
+    BotDetection,
+    NetworkFailure,
+    PageStructureChanged,
+    RunnerTimeout,
+    SelectorNotFound,
+    StageBRequired,
+)
+from ...models.job import CaptchaStep, FormField, Job
+from ...session.profile import ProfileStore
+from ..human import human_pause, humanize_motion
+
+_FIELD_WAIT_S = 15.0
+_COOKIE_BANNER_WAIT_S = 5.0
+_CAPTCHA_WAIT_S = 10.0
+_CHALLENGE_WAIT_S = 8.0
+
+
+def run_form_submit(page: Page, job: Job, store: ProfileStore, rng: random.Random) -> None:
+    """Cookie banner → fill fields → captcha gate → submit → verify success."""
+    _navigate(page, job)
+    humanize_motion(page, rng)
+    _accept_cookies(page, job, rng)
+    for form_field in job.fields:
+        _fill_field(page, form_field, store, rng, job.timeout_s)
+    if job.captcha is not None and not _solve_captcha(page, job.captcha, rng):
+        raise StageBRequired("captcha gate present but not solvable automatically")
+    humanize_motion(page, rng)
+    _submit(page, job, rng)
+    _verify_success(page, job)
+
+
+def _navigate(page: Page, job: Job) -> None:
+    timeout_ms = job.timeout_s * 1000
+    try:
+        response = page.goto(str(job.url), wait_until="domcontentloaded", timeout=timeout_ms)
+    except PlaywrightTimeoutError as exc:
+        raise RunnerTimeout(f"navigation to {job.url} timed out") from exc
+    except PlaywrightError as exc:
+        raise NetworkFailure(f"navigation to {job.url} failed: {exc}") from exc
+    if response is not None and response.status == 403:
+        raise BotDetection("HTTP 403 on navigation — possible bot detection")
+    if response is not None and response.status >= 400:
+        raise NetworkFailure(f"HTTP {response.status} on navigation to {job.url}")
+
+
+def _accept_cookies(page: Page, job: Job, rng: random.Random) -> None:
+    if not job.cookie_banner_selector:
+        return
+    locator = page.locator(job.cookie_banner_selector)
+    try:
+        locator.wait_for(state="visible", timeout=_COOKIE_BANNER_WAIT_S * 1000)
+    except PlaywrightTimeoutError:
+        return
+    locator.click()
+    human_pause(rng)
+
+
+def _fill_field(
+    page: Page,
+    field: FormField,
+    store: ProfileStore,
+    rng: random.Random,
+    timeout_s: int,
+) -> None:
+    locator = page.locator(field.selector)
+    try:
+        locator.wait_for(state="visible", timeout=min(timeout_s, _FIELD_WAIT_S) * 1000)
+    except PlaywrightTimeoutError as exc:
+        raise SelectorNotFound(f"field selector not found: {field.selector}") from exc
+    value = store.get(field.value_ref)
+    human_pause(rng)
+    if field.action == "check":
+        locator.check()
+    else:
+        locator.click()
+        for char in value:
+            locator.press(char)
+            time.sleep(rng.uniform(0.02, 0.12))
+    human_pause(rng)
+    actual = locator.input_value()
+    if actual != value:
+        raise PageStructureChanged(
+            f"field verification failed for selector {field.selector}",
+            details={"expected_length": len(value), "actual_length": len(actual)},
+        )
+
+
+def _solve_captcha(page: Page, captcha: CaptchaStep, rng: random.Random) -> bool:
+    box = page.locator(captcha.selector)
+    try:
+        box.wait_for(state="visible", timeout=_CAPTCHA_WAIT_S * 1000)
+    except PlaywrightTimeoutError as exc:
+        raise SelectorNotFound(f"captcha selector not found: {captcha.selector}") from exc
+    box.click()
+    human_pause(rng)
+    if captcha.challenge_selector:
+        try:
+            page.locator(captcha.challenge_selector).wait_for(
+                state="visible", timeout=_CHALLENGE_WAIT_S * 1000
+            )
+            return False
+        except PlaywrightTimeoutError:
+            pass
+    return True
+
+
+def _submit(page: Page, job: Job, rng: random.Random) -> None:
+    submit = page.locator(job.submit_selector)
+    try:
+        submit.wait_for(state="visible", timeout=_FIELD_WAIT_S * 1000)
+    except PlaywrightTimeoutError as exc:
+        raise SelectorNotFound(f"submit selector not found: {job.submit_selector}") from exc
+    submit.click()
+    human_pause(rng)
+
+
+def _verify_success(page: Page, job: Job) -> None:
+    timeout_ms = job.timeout_s * 1000
+    if job.success_url_contains:
+        try:
+            page.wait_for_url(f"**/*{job.success_url_contains}*", timeout=timeout_ms)
+        except PlaywrightTimeoutError as exc:
+            raise RunnerTimeout(
+                f"final URL did not contain {job.success_url_contains!r} within {job.timeout_s}s"
+            ) from exc
+    if job.success_text:
+        try:
+            page.get_by_text(job.success_text, exact=False).first.wait_for(
+                state="visible", timeout=timeout_ms
+            )
+        except PlaywrightTimeoutError as exc:
+            raise RunnerTimeout(
+                f"success text {job.success_text!r} not visible within {job.timeout_s}s"
+            ) from exc
