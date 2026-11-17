@@ -5,6 +5,7 @@ import random
 import re
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from playwright.sync_api import Page
@@ -17,6 +18,7 @@ from .inbound.validator import validate_job
 from .models.job import Job
 from .models.result import ErrorPayload, Result
 from .session.profile import ProfileStore
+from .session.state import ProcessedJobs
 
 _RETRYABLE_TAXONOMIES = frozenset({"timeout", "network_error"})
 _STAGE_B_TAXONOMIES = frozenset({"stage_b_required", "captcha_unsolvable", "bot_detection"})
@@ -53,6 +55,14 @@ def run_job(
                 return _failure_result(job_id, exc, started_at)
             time.sleep(2.0 * attempt)
     raise RuntimeError("unreachable: attempt loop always returns")
+
+
+def maybe_skip_duplicate(raw: dict[str, Any], state_dir: Path) -> Result | None:
+    """Return the cached terminal result when this job_id already completed (idempotency)."""
+    job_id = str(raw.get("job_id") or "")
+    if not job_id:
+        return None
+    return ProcessedJobs(state_dir).lookup(job_id)
 
 
 def _execute(

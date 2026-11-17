@@ -80,4 +80,4 @@ The mock-site checks 3–5 are also automated as integration tests in CI
 | Headful fails without X | service not wrapped in `xvfb-run` | use `deploy/pagerunner.service` as-is, or set `PAGE_RUNNER_HEADLESS=true` |
 | `job_rejected` for a job | stage C guard or schema | check `error.details` in the result JSON; never add credentials to jobs |
 | Health port already in use | another process on 8080 | set `PAGE_RUNNER_HEALTH_PORT` in `/etc/pagerunner/env` |
-| Result report fails | orchestrator endpoint down | check `network_error` in logs; results are retried by the outbox (MVP-2) |
+| Result report fails | orchestrator endpoint down | check `network_error` in logs; the result is spooled in `/var/lib/pagerunner/outbox` and re-sent automatically (`ls` the dir, health shows `outbox_pending`) |

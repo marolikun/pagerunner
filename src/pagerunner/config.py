@@ -18,6 +18,14 @@ def _default_artifact_dir() -> Path:
     return Path("~/.local/share/pagerunner/artifacts").expanduser()
 
 
+def _default_outbox_dir() -> Path:
+    return Path("~/.local/share/pagerunner/outbox").expanduser()
+
+
+def _default_state_dir() -> Path:
+    return Path("~/.local/share/pagerunner/state").expanduser()
+
+
 @dataclass(frozen=True)
 class Settings:
     job_endpoint: str | None = None
@@ -25,6 +33,8 @@ class Settings:
     api_key: str | None = None
     profile_dir: Path = field(default_factory=_default_profile_dir)
     artifact_dir: Path = field(default_factory=_default_artifact_dir)
+    outbox_dir: Path = field(default_factory=_default_outbox_dir)
+    state_dir: Path = field(default_factory=_default_state_dir)
     headless: bool = False
     job_timeout_s: int = 300
     poll_interval_s: float = 5.0
@@ -72,6 +82,8 @@ def load_settings(
         artifact_dir=Path(
             get("PAGE_RUNNER_ARTIFACT_DIR", str(_default_artifact_dir()))
         ).expanduser(),
+        outbox_dir=Path(get("PAGE_RUNNER_OUTBOX_DIR", str(_default_outbox_dir()))).expanduser(),
+        state_dir=Path(get("PAGE_RUNNER_STATE_DIR", str(_default_state_dir()))).expanduser(),
         headless=_parse_bool(get("PAGE_RUNNER_HEADLESS", "false")),
         job_timeout_s=int(get("PAGE_RUNNER_JOB_TIMEOUT_S", "300")),
         poll_interval_s=float(get("PAGE_RUNNER_POLL_INTERVAL_S", "5")),

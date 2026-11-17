@@ -13,6 +13,8 @@ def test_defaults() -> None:
     assert settings.health_host == "127.0.0.1"
     assert settings.job_timeout_s == 300
     assert settings.max_concurrency == 1
+    assert settings.outbox_dir.name == "outbox"
+    assert settings.state_dir.name == "state"
 
 
 def test_env_overrides() -> None:

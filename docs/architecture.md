@@ -40,7 +40,8 @@ inbound ports, LLM at runtime.
 | Orchestration | `runner.py` | Per-job lifecycle, retry policy, taxonomy → status mapping, screenshot capture |
 | Executor | `executor/` | Persistent Chromium context (headful under Xvfb), anti-detect init script, human-like timing, `form_submit` steps with per-step verification |
 | Session | `session/profile.py` | Local value store (`values.json`, dir `0700`, file `0600`); jobs only carry `value_ref` |
-| Reporting | `report/reporter.py` | Outbound POST of result JSON + screenshot (multipart) |
+| Reporting | `report/reporter.py`, `report/outbox.py` | Outbound POST of result JSON + screenshot (multipart); on failure the result is spooled in the local outbox (`PAGE_RUNNER_OUTBOX_DIR`) and retried on the next cycle/startup — no result is lost |
+| State | `session/state.py` | `processed.json` (mode `0600`): terminal results per `job_id`, so re-delivered jobs are not executed twice (idempotent) |
 | Health | `health.py` | `GET /health` on loopback only (host enforced in config) |
 
 ## 3. Contracts
@@ -140,6 +141,9 @@ Every error payload contains `job_id`, `message`, optional `details` and a
   processed jobs. Verify no public listener with `ss -tlnp`.
 - Concurrency: MVP runs one job at a time (`PAGE_RUNNER_MAX_CONCURRENCY=1`).
 - Update: `git pull` in `/opt/pagerunner` + `systemctl restart pagerunner`.
+- Outbox/state: results pending re-delivery live in `PAGE_RUNNER_OUTBOX_DIR`
+  (inspect with `ls`), processed job ids in `PAGE_RUNNER_STATE_DIR/processed.json`;
+  both directories are `0700`, files `0600`. Health exposes `outbox_pending`.
 
 ## 8. Testing strategy
 

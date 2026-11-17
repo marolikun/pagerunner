@@ -16,6 +16,7 @@ class HealthState:
     last_poll: datetime | None = None
     queue_length: int = 0
     jobs_processed: int = 0
+    outbox_pending: int = 0
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -49,6 +50,7 @@ class HealthServer:
                         "last_poll": state.last_poll.isoformat() if state.last_poll else None,
                         "queue_length": state.queue_length,
                         "jobs_processed": state.jobs_processed,
+                        "outbox_pending": state.outbox_pending,
                     }
                 body = json.dumps(payload).encode("utf-8")
                 self.send_response(200)

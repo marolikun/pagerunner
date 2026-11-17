@@ -78,6 +78,8 @@ Everything is configured via environment variables — see
 | `PAGE_RUNNER_API_KEY` | — | Bearer token for both endpoints (secret) |
 | `PAGE_RUNNER_PROFILE_DIR` | `~/.local/share/pagerunner/profile` | Persistent Chromium profile + `values.json` (mode `0700`) |
 | `PAGE_RUNNER_ARTIFACT_DIR` | `~/.local/share/pagerunner/artifacts` | Screenshots / evidence |
+| `PAGE_RUNNER_OUTBOX_DIR` | `~/.local/share/pagerunner/outbox` | Local spool: results that could not be reported are stored here and retried automatically |
+| `PAGE_RUNNER_STATE_DIR` | `~/.local/share/pagerunner/state` | Idempotency store (`processed.json`, mode `0600`) — completed `job_id`s are not executed twice |
 | `PAGE_RUNNER_HEADLESS` | `false` | `true` for headless; default is headful under Xvfb |
 | `PAGE_RUNNER_JOB_TIMEOUT_S` | `300` | Per-job timeout (seconds) |
 | `PAGE_RUNNER_POLL_INTERVAL_S` | `5` | Job poll interval (seconds) |
@@ -101,6 +103,11 @@ journalctl -u pagerunner -f                          # structured JSON logs
 
 The unit runs the runner via `xvfb-run` (headful Chromium), restarts on failure and
 uses `KillMode=mixed` so hanging Chromium child processes are cleaned up on stop.
+
+**Reliability:** if the result endpoint is unreachable, the result JSON is spooled in
+the outbox directory and re-sent on the next poll cycle or at startup — no result is
+lost. Completed `job_id`s are recorded in the state directory (idempotent execution).
+The health endpoint reports `outbox_pending`.
 
 ## Security checks
 
@@ -159,6 +166,7 @@ sudo systemctl restart pagerunner
 
 ## Documentation
 
+- [docs/product.md](docs/product.md) — confirmed purpose, use cases, non-goals, autonomy stages
 - [docs/architecture.md](docs/architecture.md) — components, job/result contracts, autonomy stages, error taxonomy, security model
 - [docs/runbook.md](docs/runbook.md) — step-by-step setup and verification on the Raspberry Pi (incl. `ss -tlnp` check and acceptance criteria)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules

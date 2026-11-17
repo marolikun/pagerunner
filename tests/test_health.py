@@ -19,6 +19,7 @@ def test_health_endpoint_serves_json_on_loopback(settings: Settings) -> None:
         assert response.status == 200
         assert payload["status"] == "ok"
         assert payload["jobs_processed"] == 0
+        assert payload["outbox_pending"] == 0
         assert payload["last_poll"] is None
     finally:
         server.stop()
