@@ -149,4 +149,13 @@ Every error payload contains `job_id`, `message`, optional `details` and a
   `127.0.0.1` — success path, broken selector (`selector_not_found` + screenshot),
   unsolvable captcha (`stage_b_required`). Auto-skipped without a chromium build.
 - CI (`.github/workflows/ci.yml`): ruff, black, mypy, pytest incl. chromium on
-  `ubuntu-latest`, read-only token.
+  `ubuntu-latest`, coverage gate, gitleaks secret scan, read-only token.
+
+## 9. Documentation map
+
+- `README.md` — what it is, 15-minute quickstart, configuration, service, security checks
+- `docs/architecture.md` — this document (living architecture)
+- `docs/runbook.md` — host setup + verification checklist (used when the Pi arrives)
+- `CONTRIBUTING.md` — dev workflow, style, testing and security rules for changes
+- `SECURITY.md` — security policy, scope, reporting
+- `.github/` — CI, Dependabot, PR/issue templates; `deploy/` — systemd unit; `examples/` — synthetic fixtures

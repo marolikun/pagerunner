@@ -18,6 +18,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3,<9",
+    "pytest-cov>=6.0,<7",
     "ruff>=0.8,<1",
     "black>=24.10,<25",
     "mypy>=1.14,<2",
@@ -64,3 +65,11 @@ testpaths = ["tests"]
 markers = [
     "integration: end-to-end tests needing a Playwright chromium build (auto-skipped when unavailable)",
 ]
+
+[tool.coverage.run]
+branch = true
+source = ["pagerunner"]
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 70

@@ -1,0 +1,5 @@
+title = "pagerunner gitleaks config"
+
+[allowlist]
+  description = "Example env file contains only placeholder values"
+  paths = ['''examples/env\.example''']

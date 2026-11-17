@@ -1,5 +1,7 @@
 # PageRunner
 
+[![ci](https://github.com/marolikun/pagerunner/actions/workflows/ci.yml/badge.svg)](https://github.com/marolikun/pagerunner/actions/workflows/ci.yml)
+
 Outbound-only local browser-automation runner written in Python (Playwright/Chromium).
 It executes web jobs (e.g. form submissions) on behalf of a user and reports the result
 back to an orchestrator. Every connection is initiated by the runner — there are
@@ -116,10 +118,14 @@ uses `KillMode=mixed` so hanging Chromium child processes are cleaned up on stop
 ## Development
 
 ```bash
-pip install -r requirements-dev.txt
+make setup              # venv + dev deps + editable install (or: pip install -r requirements-dev.txt && pip install -e .)
 pre-commit install
-ruff check . && black --check . && mypy && pytest -q
+make lint && make format && make type
+make test               # unit tests (no browser needed)
+make test-all           # + integration tests against mocksite/ (needs chromium)
 ```
+
+Or without make: `ruff check . && black --check . && mypy && pytest -q`.
 
 Tests marked `integration` (`pytest -m integration`) run the executor end-to-end
 against `mocksite/` and need a Playwright chromium build; they are skipped
@@ -150,6 +156,14 @@ cd /opt/pagerunner
 sudo git pull
 sudo systemctl restart pagerunner
 ```
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md) — components, job/result contracts, autonomy stages, error taxonomy, security model
+- [docs/runbook.md](docs/runbook.md) — step-by-step setup and verification on the Raspberry Pi (incl. `ss -tlnp` check and acceptance criteria)
+- [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules
+- [SECURITY.md](SECURITY.md) — security policy and how to report vulnerabilities
+- [examples/](examples/) — example jobs, env template, synthetic profile store
 
 See [docs/architecture.md](docs/architecture.md) for contracts, the error taxonomy and
 the security model.
