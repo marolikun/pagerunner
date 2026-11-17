@@ -84,9 +84,8 @@ def _capture_screenshot(page: Page, settings: Settings, job_id: str) -> str:
 
 def _failure_result(job_id: str, error: RunnerError, started_at: datetime) -> Result:
     status = "stage_b_required" if error.taxonomy in _STAGE_B_TAXONOMIES else "failed"
-    payload = error.to_dict(job_id)
-    screenshot = payload.get("screenshot")
-    screenshot_path = screenshot if isinstance(screenshot, str) else None
+    raw_screenshot = error.details.get("screenshot")
+    screenshot_path = raw_screenshot if isinstance(raw_screenshot, str) else None
     return Result(
         job_id=job_id,
         status=status,

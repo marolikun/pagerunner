@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import random
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from pagerunner.config import Settings
-from pagerunner.runner import run_job
+from pagerunner.errors import SelectorNotFound, StageBRequired
+from pagerunner.runner import _failure_result, run_job
 from pagerunner.session.profile import ProfileStore
 
 
@@ -48,3 +50,19 @@ def test_browser_launch_failure_returns_failed_result_not_crash(
     assert result.status == "failed"
     assert result.error is not None
     assert result.error.taxonomy == "runner_error"
+
+
+def test_failure_result_carries_screenshot_from_details() -> None:
+    error = SelectorNotFound("missing", details={"screenshot": "/tmp/shot.png"})
+    result = _failure_result("j-1", error, datetime.now(UTC))
+    assert result.status == "failed"
+    assert result.screenshot == "/tmp/shot.png"
+    assert result.error is not None
+    assert result.error.screenshot == "/tmp/shot.png"
+
+
+def test_failure_result_maps_stage_b_taxonomies() -> None:
+    result = _failure_result("j-2", StageBRequired("captcha"), datetime.now(UTC))
+    assert result.status == "stage_b_required"
+    assert result.error is not None
+    assert result.error.taxonomy == "stage_b_required"
