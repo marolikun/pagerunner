@@ -21,30 +21,72 @@ def _job(**overrides: Any) -> dict[str, Any]:
     return raw
 
 
+def _auth_job(**overrides: Any) -> dict[str, Any]:
+    raw = _job(
+        url="https://example.com/login",
+        fields=[],
+        submit_selector=None,
+        auth={
+            "credential_ref": "site_admin",
+            "username_selector": "#u",
+            "password_selector": "#p",
+            "submit_selector": "#login",
+            "success_url_contains": "dashboard",
+        },
+    )
+    raw.update(overrides)
+    return raw
+
+
 def test_valid_job_passes() -> None:
     assert validate_job(_job()).job_id == "j-1"
 
 
-def test_stage_c_rejects_password_value_ref() -> None:
+def test_password_value_ref_still_rejected() -> None:
     raw = _job()
     raw["fields"] = [{"selector": "#pw", "value_ref": "password"}]
-    with pytest.raises(JobRejected, match="stage C"):
+    with pytest.raises(JobRejected, match="credential-like"):
         validate_job(raw)
 
 
-def test_stage_c_rejects_login_url() -> None:
-    with pytest.raises(JobRejected, match="stage C"):
-        validate_job(_job(url="https://example.com/login"))
+def test_stage_c1_banking_always_rejected_even_with_login() -> None:
+    with pytest.raises(JobRejected, match="stage C1"):
+        validate_job(_auth_job(url="https://bank.example.invalid/online-banking"), allow_login=True)
 
 
-def test_stage_c_rejects_banking_url() -> None:
-    with pytest.raises(JobRejected, match="stage C"):
-        validate_job(_job(url="https://bank.example.invalid/online-banking"))
+def test_login_job_rejected_when_c2_disabled() -> None:
+    with pytest.raises(JobRejected, match="stage C2 disabled"):
+        validate_job(_auth_job(), allow_login=False)
 
 
-def test_plain_http_rejected_for_remote_hosts() -> None:
+def test_login_job_allowed_with_star_allowlist() -> None:
+    job = validate_job(_auth_job(), allow_login=True, allowed_hosts=["*"])
+    assert job.auth is not None
+    assert job.auth.credential_ref == "site_admin"
+
+
+def test_login_job_host_not_in_allowlist() -> None:
+    with pytest.raises(JobRejected, match="not allowed"):
+        validate_job(_auth_job(), allow_login=True, allowed_hosts=["home.local"])
+
+
+def test_login_job_host_allowed_by_entry() -> None:
+    job = validate_job(
+        _auth_job(url="https://ui.home.local/login"),
+        allow_login=True,
+        allowed_hosts=["home.local"],
+    )
+    assert "ui.home.local" in str(job.url)
+
+
+def test_plain_http_rejected_for_public_hosts() -> None:
     with pytest.raises(JobRejected, match="http"):
         validate_job(_job(url="http://example.com/form"))
+
+
+def test_http_allowed_for_private_hosts() -> None:
+    job = validate_job(_job(url="http://192.168.1.10/admin"))
+    assert str(job.url).startswith("http://192.168.1.10")
 
 
 def test_http_allowed_for_localhost() -> None:
@@ -59,3 +101,10 @@ def test_schema_error_is_job_rejected() -> None:
         validate_job(raw)
     assert exc_info.value.taxonomy == "job_rejected"
     assert "errors" in exc_info.value.details
+
+
+def test_auth_block_requires_success_signal() -> None:
+    raw = _auth_job()
+    raw["auth"].pop("success_url_contains")
+    with pytest.raises(JobRejected):
+        validate_job(raw, allow_login=True)

@@ -11,13 +11,16 @@ from ...errors import (
     BotDetection,
     NetworkFailure,
     PageStructureChanged,
+    RunnerError,
     RunnerTimeout,
     SelectorNotFound,
     StageBRequired,
 )
 from ...models.job import CaptchaStep, FormField, Job
+from ...session.credentials import CredentialStore
 from ...session.profile import ProfileStore
 from ..human import human_pause, humanize_motion
+from .login import run_login
 
 _FIELD_WAIT_S = 15.0
 _COOKIE_BANNER_WAIT_S = 5.0
@@ -25,9 +28,19 @@ _CAPTCHA_WAIT_S = 10.0
 _CHALLENGE_WAIT_S = 8.0
 
 
-def run_form_submit(page: Page, job: Job, store: ProfileStore, rng: random.Random) -> None:
-    """Cookie banner → fill fields → captcha gate → submit → verify success."""
+def run_form_submit(
+    page: Page,
+    job: Job,
+    store: ProfileStore,
+    rng: random.Random,
+    credentials: CredentialStore | None = None,
+) -> None:
+    """Navigate → optional login (C2) → cookie banner → fields → captcha → submit → verify."""
     _navigate(page, job)
+    if job.auth is not None:
+        if credentials is None:
+            raise RunnerError("internal error: auth job without credential store")
+        run_login(page, job.auth, credentials, rng, job.timeout_s)
     humanize_motion(page, rng)
     _accept_cookies(page, job, rng)
     for form_field in job.fields:
@@ -35,7 +48,8 @@ def run_form_submit(page: Page, job: Job, store: ProfileStore, rng: random.Rando
     if job.captcha is not None and not _solve_captcha(page, job.captcha, rng):
         raise StageBRequired("captcha gate present but not solvable automatically")
     humanize_motion(page, rng)
-    _submit(page, job, rng)
+    if job.submit_selector is not None:
+        _submit(page, job.submit_selector, rng)
     _verify_success(page, job)
 
 
@@ -114,12 +128,12 @@ def _solve_captcha(page: Page, captcha: CaptchaStep, rng: random.Random) -> bool
     return True
 
 
-def _submit(page: Page, job: Job, rng: random.Random) -> None:
-    submit = page.locator(job.submit_selector)
+def _submit(page: Page, submit_selector: str, rng: random.Random) -> None:
+    submit = page.locator(submit_selector)
     try:
         submit.wait_for(state="visible", timeout=_FIELD_WAIT_S * 1000)
     except PlaywrightTimeoutError as exc:
-        raise SelectorNotFound(f"submit selector not found: {job.submit_selector}") from exc
+        raise SelectorNotFound(f"submit selector not found: {submit_selector}") from exc
     submit.click()
     human_pause(rng)
 

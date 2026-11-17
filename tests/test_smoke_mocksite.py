@@ -8,6 +8,7 @@ import pytest
 
 from pagerunner.config import Settings
 from pagerunner.runner import run_job
+from pagerunner.session.credentials import CredentialStore
 from pagerunner.session.profile import ProfileStore
 
 pytestmark = pytest.mark.integration
@@ -92,3 +93,37 @@ def test_unsolvable_captcha_reports_stage_b_required(
     assert result.status == "stage_b_required"
     assert result.error is not None
     assert result.error.taxonomy == "stage_b_required"
+
+
+def test_login_flow_success(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    credentials = CredentialStore(settings.credentials_store)
+    credentials.set("mock_admin", "mock-user", "mock-pass-123")
+    job = _job(
+        mocksite_base,
+        job_id="smoke-login",
+        url=f"{mocksite_base}/login.html",
+        fields=[],
+        submit_selector=None,
+        auth={
+            "credential_ref": "mock_admin",
+            "username_selector": "#username",
+            "password_selector": "#password",
+            "submit_selector": "#login-submit",
+            "success_url_contains": "dashboard.html",
+            "mask_selectors": ["#password"],
+        },
+        success_text="Dashboard",
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.error is None
+    assert result.screenshot is not None
+    assert Path(result.screenshot).is_file()

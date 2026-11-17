@@ -31,6 +31,8 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(
         profile_dir=tmp_path / "profile",
         artifact_dir=tmp_path / "artifacts",
+        credentials_store=tmp_path / "credentials.enc",
+        allow_login_jobs=True,
         headless=True,
         job_timeout_s=30,
         poll_interval_s=0.1,

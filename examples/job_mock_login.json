@@ -1,0 +1,15 @@
+{
+  "job_id": "mock-login-0001",
+  "type": "form_submit",
+  "url": "http://127.0.0.1:8765/login.html",
+  "auth": {
+    "credential_ref": "mock_admin",
+    "username_selector": "#username",
+    "password_selector": "#password",
+    "submit_selector": "#login-submit",
+    "success_url_contains": "dashboard.html",
+    "mask_selectors": ["#password"]
+  },
+  "success_text": "Dashboard",
+  "timeout_s": 60
+}

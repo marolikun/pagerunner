@@ -38,8 +38,8 @@ inbound ports, LLM at runtime.
 | Job inbound | `inbound/poller.py` | Outbound GET of the next job; network errors → `network_error` with backoff |
 | Validation | `inbound/validator.py` | Schema validation + stage C rejection (login/banking/payment/credentials), HTTPS-only except localhost |
 | Orchestration | `runner.py` | Per-job lifecycle, retry policy, taxonomy → status mapping, screenshot capture |
-| Executor | `executor/` | Persistent Chromium context (headful under Xvfb), anti-detect init script, human-like timing, `form_submit` steps with per-step verification |
-| Session | `session/profile.py` | Local value store (`values.json`, dir `0700`, file `0600`); jobs only carry `value_ref` |
+| Executor | `executor/` | Persistent Chromium context (headful under Xvfb), anti-detect init script, human-like timing, `login` step (stage C2) + `form_submit` steps with per-step verification; password fields masked in screenshots |
+| Session | `session/profile.py`, `session/credentials.py` | Value store (`values.json`) and encrypted credential store (`credentials.enc` + `.key`, Fernet/AES-GCM, dir `0700`, files `0600`); jobs only carry `value_ref` / `credential_ref` |
 | Reporting | `report/reporter.py`, `report/outbox.py` | Outbound POST of result JSON + screenshot (multipart); on failure the result is spooled in the local outbox (`PAGE_RUNNER_OUTBOX_DIR`) and retried on the next cycle/startup — no result is lost |
 | State | `session/state.py` | `processed.json` (mode `0600`): terminal results per `job_id`, so re-delivered jobs are not executed twice (idempotent) |
 | Health | `health.py` | `GET /health` on loopback only (host enforced in config) |
@@ -90,8 +90,15 @@ inbound ports, LLM at runtime.
 - **Stage B**: captcha gates / unsolvable hurdles / bot detection → abort, report
   `stage_b_required` (taxonomy `captcha_unsolvable` / `bot_detection` map to this
   status). The runner never fights bot detection in a loop.
-- **Stage C**: jobs with login, passwords, banking or payments are rejected during
-  inbound validation (`job_rejected`) — never at runtime, never via re-asking.
+- **Stage C1 (tabu, always):** banking/payment URLs are rejected during inbound
+  validation, even for login jobs.
+- **Stage C2 (login, controlled, implemented):** requires `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true`
+  and a host matching `PAGE_RUNNER_ALLOWED_HOSTS` (default `["*"]`). Credentials are
+  referenced via `auth.credential_ref` and resolved from the encrypted local store on
+  the Pi; plaintext never leaves the device, is never logged/reported, and password
+  fields are masked in screenshots (`auth.mask_selectors`). Credential usage is
+  audit-logged by ref + timestamp only (B-13). Plain HTTP is allowed only for
+  loopback/private hosts (home-network device UIs).
 
 ## 5. Error taxonomy
 
@@ -106,6 +113,8 @@ inbound ports, LLM at runtime.
 | `bot_detection` | e.g. HTTP 403 wall | abort → status `stage_b_required` |
 | `stage_b_required` | user must finish manually | reported as status `stage_b_required` |
 | `profile_value_missing` | `value_ref` not in local store | abort, no secret material in the payload |
+| `credential_missing` | `credential_ref` not in the encrypted local store | abort before any input, no secret material in the payload |
+| `login_failed` | login success signal not observed (bad credentials / captcha gate) | abort with masked screenshot |
 
 Every error payload contains `job_id`, `message`, optional `details` and a
 `screenshot` reference when a page was available.
@@ -118,9 +127,12 @@ Every error payload contains `job_id`, `message`, optional `details` and a
 - **Secrets**: `PAGE_RUNNER_API_KEY` comes from the environment / a `0600` env file
   (`/etc/pagerunner/env`); never in code, jobs, logs or commits. CI tokens are
   read-only (`permissions: contents: read`).
-- **Personal data**: only inside the protected profile directory (mode `0700`, value
-  store `0600`). Jobs contain `value_ref` placeholders; error details deliberately
-  avoid echoing field values (only lengths).
+- **Personal data & credentials**: only inside the protected state/profile directories
+  (mode `0700`, files `0600`). Jobs contain `value_ref` / `credential_ref` placeholders;
+  the credential store is encrypted at rest (Fernet/AES-GCM) with the key next to it
+  (`0600`); error details deliberately avoid echoing values (only lengths/refs).
+  TPM2-sealing of the key is planned (backlog B-23). Cloud compromise cannot expose
+  credentials: the orchestrator only ever receives the ref names.
 - **Stage C**: credential-like `value_ref`s and login/banking/payment URLs are rejected
   in `inbound/validator.py`; plain HTTP is only allowed for localhost.
 - **Dependencies**: pinned in `requirements.txt` / `requirements-dev.txt`; CI runs

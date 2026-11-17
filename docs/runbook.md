@@ -39,6 +39,21 @@ sudo chmod 700 /var/lib/pagerunner/profile
 sudo chmod 600 /var/lib/pagerunner/profile/values.json
 ```
 
+## 3b. Credentials for login jobs (stage C2, opt-in)
+
+```bash
+# enable + (optionally) restrict login targets in /etc/pagerunner/env:
+#   PAGE_RUNNER_ALLOW_LOGIN_JOBS=true
+#   PAGE_RUNNER_ALLOWED_HOSTS=*            # or e.g. home.local,192.168.1.10
+sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env credentials set homeassistant
+# -> prompts for username/password (no echo); stored encrypted in
+#    /var/lib/pagerunner/state/credentials.enc (key: credentials.key, mode 0600)
+sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env credentials list
+```
+
+The cloud/orchestrator only ever sees the `credential_ref` name — plaintext credentials
+never leave the Pi, are never logged, and password fields are masked in screenshots.
+
 ## 4. Start the service
 
 ```bash

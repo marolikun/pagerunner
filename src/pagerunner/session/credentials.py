@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import json
+import logging
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from cryptography.fernet import Fernet, InvalidToken
+
+from ..errors import CredentialMissing, RunnerError
+
+logger = logging.getLogger("pagerunner.credentials")
+
+
+@dataclass(frozen=True)
+class Credential:
+    username: str
+    password: str
+
+
+class CredentialStore:
+    """Encrypted-at-rest local credential store (Fernet / AES-GCM).
+
+    The key lives next to the store as `<store>.key` (mode 0600) so the unattended Pi
+    can unlock it at runtime; the store file itself is encrypted, mode 0600, directory
+    0700. Values are decrypted only in memory while a job runs and are never logged,
+    reported or screenshotted. The cloud only ever sees the `credential_ref` name.
+    """
+
+    def __init__(self, store_path: Path) -> None:
+        self.store_path = store_path
+        self.key_path = store_path.parent / f"{store_path.stem}.key"
+
+    def _ensure_key(self) -> bytes:
+        self.store_path.parent.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.store_path.parent, 0o700)
+        if self.key_path.exists():
+            return self.key_path.read_bytes().strip()
+        key = Fernet.generate_key()
+        self.key_path.write_bytes(key + b"\n")
+        os.chmod(self.key_path, 0o600)
+        return key
+
+    def _load(self) -> dict[str, dict[str, str]]:
+        if not self.store_path.exists():
+            return {}
+        key = self._ensure_key()
+        try:
+            plain = Fernet(key).decrypt(self.store_path.read_bytes())
+        except InvalidToken as exc:
+            raise RunnerError(
+                "credential store cannot be decrypted (wrong key or corrupted file)"
+            ) from exc
+        data: Any = json.loads(plain.decode("utf-8"))
+        if not isinstance(data, dict):
+            raise RunnerError("credential store is malformed")
+        return data
+
+    def _save(self, data: dict[str, dict[str, str]]) -> None:
+        key = self._ensure_key()
+        encrypted = Fernet(key).encrypt(json.dumps(data).encode("utf-8"))
+        tmp = self.store_path.with_suffix(".tmp")
+        tmp.write_bytes(encrypted)
+        tmp.replace(self.store_path)
+        os.chmod(self.store_path, 0o600)
+
+    def set(self, ref: str, username: str, password: str) -> None:
+        data = self._load()
+        data[ref] = {"username": username, "password": password}
+        self._save(data)
+        logger.info("credential stored", extra={"credential_ref": ref})
+
+    def get(self, ref: str) -> Credential:
+        entry = self._load().get(ref)
+        if entry is None:
+            raise CredentialMissing(f"credential_ref not present in local store: {ref}")
+        return Credential(
+            username=str(entry.get("username", "")), password=str(entry.get("password", ""))
+        )
+
+    def list_refs(self) -> list[str]:
+        return sorted(self._load().keys())
+
+    def delete(self, ref: str) -> bool:
+        data = self._load()
+        if ref not in data:
+            return False
+        del data[ref]
+        self._save(data)
+        logger.info("credential deleted", extra={"credential_ref": ref})
+        return True

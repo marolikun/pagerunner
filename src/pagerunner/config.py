@@ -26,6 +26,10 @@ def _default_state_dir() -> Path:
     return Path("~/.local/share/pagerunner/state").expanduser()
 
 
+def _default_credentials_store() -> Path:
+    return Path("~/.local/share/pagerunner/state/credentials.enc").expanduser()
+
+
 @dataclass(frozen=True)
 class Settings:
     job_endpoint: str | None = None
@@ -35,6 +39,9 @@ class Settings:
     artifact_dir: Path = field(default_factory=_default_artifact_dir)
     outbox_dir: Path = field(default_factory=_default_outbox_dir)
     state_dir: Path = field(default_factory=_default_state_dir)
+    credentials_store: Path = field(default_factory=_default_credentials_store)
+    allow_login_jobs: bool = False
+    allowed_hosts: list[str] = field(default_factory=lambda: ["*"])
     headless: bool = False
     job_timeout_s: int = 300
     poll_interval_s: float = 5.0
@@ -84,6 +91,15 @@ def load_settings(
         ).expanduser(),
         outbox_dir=Path(get("PAGE_RUNNER_OUTBOX_DIR", str(_default_outbox_dir()))).expanduser(),
         state_dir=Path(get("PAGE_RUNNER_STATE_DIR", str(_default_state_dir()))).expanduser(),
+        credentials_store=Path(
+            get("PAGE_RUNNER_CREDENTIALS_STORE", str(_default_credentials_store()))
+        ).expanduser(),
+        allow_login_jobs=_parse_bool(get("PAGE_RUNNER_ALLOW_LOGIN_JOBS", "false")),
+        allowed_hosts=[
+            entry.strip().lower()
+            for entry in get("PAGE_RUNNER_ALLOWED_HOSTS", "*").split(",")
+            if entry.strip()
+        ],
         headless=_parse_bool(get("PAGE_RUNNER_HEADLESS", "false")),
         job_timeout_s=int(get("PAGE_RUNNER_JOB_TIMEOUT_S", "300")),
         poll_interval_s=float(get("PAGE_RUNNER_POLL_INTERVAL_S", "5")),

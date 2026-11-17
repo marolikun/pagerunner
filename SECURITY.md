@@ -11,8 +11,16 @@ on the host — never in code, jobs, logs or git history. Personal data lives on
 local protected profile directory (mode `0700`, value store `0600`); jobs reference
 values exclusively via `value_ref`.
 
-Jobs involving logins, credentials, banking or payments (autonomy stage C) are rejected
-during inbound validation before any browser is started.
+Login credentials (stage C2, opt-in via `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true`) live only in
+the **encrypted local credential store** (`PAGE_RUNNER_CREDENTIALS_STORE`, default
+`<state_dir>/credentials.enc`, Fernet/AES-GCM) with its key file next to it (`0600`).
+Jobs reference them via `credential_ref`; the orchestrator/cloud never receives
+plaintext. Values are decrypted only in memory during a job, are never logged or
+reported, and password fields are masked in screenshots. Manage them with
+`python -m pagerunner credentials set|list|delete <ref>` (interactive, no echo).
+
+Stage C1 (banking, payments, credit cards) is always rejected during inbound validation,
+even for login jobs.
 
 ## Reporting a vulnerability
 

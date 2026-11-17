@@ -80,6 +80,25 @@ Everything is configured via environment variables — see
 | `PAGE_RUNNER_ARTIFACT_DIR` | `~/.local/share/pagerunner/artifacts` | Screenshots / evidence |
 | `PAGE_RUNNER_OUTBOX_DIR` | `~/.local/share/pagerunner/outbox` | Local spool: results that could not be reported are stored here and retried automatically |
 | `PAGE_RUNNER_STATE_DIR` | `~/.local/share/pagerunner/state` | Idempotency store (`processed.json`, mode `0600`) — completed `job_id`s are not executed twice |
+| `PAGE_RUNNER_CREDENTIALS_STORE` | `<state_dir>/credentials.enc` | Encrypted local credential store for login jobs (Fernet/AES-GCM; key file `0600`) |
+| `PAGE_RUNNER_ALLOW_LOGIN_JOBS` | `false` | Opt-in for stage C2 login jobs — keep `false` unless needed |
+| `PAGE_RUNNER_ALLOWED_HOSTS` | `*` | Host allowlist for login jobs (`*` = all; e.g. `home.local,192.168.1.10` to restrict) |
+
+## Login jobs (stage C2) and credentials
+
+Login jobs carry an `auth` block with selectors and a `credential_ref` — never a
+password (see `examples/job_mock_login.json`). Credentials are stored **encrypted on
+the Pi only** and managed interactively (no echo, never in shell history or logs):
+
+```bash
+python -m pagerunner credentials set homeassistant   # prompts for username/password
+python -m pagerunner credentials list                  # refs only
+python -m pagerunner credentials delete homeassistant
+```
+
+Enable login jobs with `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` and restrict targets with
+`PAGE_RUNNER_ALLOWED_HOSTS`. Banking/payment targets are always rejected (stage C1).
+Password fields listed in `auth.mask_selectors` are masked in screenshots.
 | `PAGE_RUNNER_HEADLESS` | `false` | `true` for headless; default is headful under Xvfb |
 | `PAGE_RUNNER_JOB_TIMEOUT_S` | `300` | Per-job timeout (seconds) |
 | `PAGE_RUNNER_POLL_INTERVAL_S` | `5` | Job poll interval (seconds) |

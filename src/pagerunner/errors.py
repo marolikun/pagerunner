@@ -62,3 +62,11 @@ class StageBRequired(RunnerError):
 
 class ProfileValueMissing(RunnerError):
     taxonomy = "profile_value_missing"
+
+
+class CredentialMissing(RunnerError):
+    taxonomy = "credential_missing"
+
+
+class LoginFailed(RunnerError):
+    taxonomy = "login_failed"

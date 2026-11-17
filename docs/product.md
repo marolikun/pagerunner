@@ -29,9 +29,12 @@ visual analysis of screenshots), not during execution.
   completes that step on their own device.
 - **Stage C1 (tabu, hard-blocked):** banking, payments, credit cards — rejected at
   inbound validation, always.
-- **Stage C2 (login, controlled):** allowed via opt-in config and a host allowlist
-  (currently `["*"]`, mechanism ready to restrict). Credentials are referenced by
-  `credential_ref` only and stored encrypted on the Pi; the cloud never sees plaintext.
+- **Stage C2 (login, controlled — implemented in MVP-2):** opt-in via
+  `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` plus a host allowlist (`PAGE_RUNNER_ALLOWED_HOSTS`,
+  currently `["*"]`, mechanism ready to restrict). Credentials are referenced by
+  `credential_ref` only and stored encrypted on the Pi (Fernet/AES-GCM, key `0600`);
+  the cloud never sees plaintext. Password fields are masked in screenshots; credential
+  values are never logged or reported (audit log records only the ref + timestamp).
 
 ## Non-goals
 

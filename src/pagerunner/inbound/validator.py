@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -20,12 +21,8 @@ _FORBIDDEN_VALUE_REFS = frozenset(
         "kreditkartennummer",
     }
 )
+# Stage C1: always tabu, even for login jobs.
 _FORBIDDEN_URL_PARTS = (
-    "login",
-    "log-in",
-    "signin",
-    "sign-in",
-    "anmeldung",
     "banking",
     "online-banking",
     "payment",
@@ -33,11 +30,46 @@ _FORBIDDEN_URL_PARTS = (
     "checkout",
     "bezahlen",
 )
-_LOCAL_HOST_MARKERS = ("127.0.0.1", "localhost", "[::1]")
+_LOOPBACK_MARKERS = ("127.0.0.1", "localhost", "[::1]")
 
 
-def validate_job(raw: dict[str, Any]) -> Job:
-    """Validate a raw job payload. Stage C jobs are rejected here, before any browser runs."""
+def _is_local_host(host: str | None) -> bool:
+    if host is None:
+        return False
+    if any(marker in host.lower() for marker in _LOOPBACK_MARKERS):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private or address.is_link_local
+
+
+def _host_allowed(host: str | None, allowed_hosts: list[str]) -> bool:
+    if "*" in allowed_hosts:
+        return True
+    if host is None:
+        return False
+    host = host.lower()
+    return any(
+        host == entry or host.endswith("." + entry)
+        for entry in allowed_hosts
+        if entry and entry != "*"
+    )
+
+
+def validate_job(
+    raw: dict[str, Any],
+    *,
+    allow_login: bool = False,
+    allowed_hosts: list[str] | None = None,
+) -> Job:
+    """Validate a raw job payload against schema and policy.
+
+    Stage C1 (banking/payment) is always rejected. Stage C2 (login) requires
+    allow_login=True and a host matching allowed_hosts ("*" allows all hosts).
+    """
+    hosts = allowed_hosts if allowed_hosts is not None else ["*"]
     if not isinstance(raw, dict):
         raise JobRejected("job payload must be a JSON object")
     try:
@@ -49,17 +81,26 @@ def validate_job(raw: dict[str, Any]) -> Job:
         ) from exc
     url = str(job.url)
     lowered = url.lower()
+    host = urlsplit(url).hostname
     if any(part in lowered for part in _FORBIDDEN_URL_PARTS):
         raise JobRejected(
-            "stage C: login/banking/payment URLs are rejected",
-            details={"host": urlsplit(url).hostname},
+            "stage C1: banking/payment URLs are always rejected", details={"host": host}
         )
-    if url.startswith("http://") and not any(marker in lowered for marker in _LOCAL_HOST_MARKERS):
-        raise JobRejected("plain http is only allowed for localhost")
+    if job.auth is not None:
+        if not allow_login:
+            raise JobRejected(
+                "stage C2 disabled: set PAGE_RUNNER_ALLOW_LOGIN_JOBS=true to allow login jobs"
+            )
+        if not _host_allowed(host, hosts):
+            raise JobRejected(
+                "host not allowed by PAGE_RUNNER_ALLOWED_HOSTS", details={"host": host}
+            )
+    if url.startswith("http://") and not _is_local_host(host):
+        raise JobRejected("plain http is only allowed for loopback/private hosts")
     for field in job.fields:
         if field.value_ref.lower() in _FORBIDDEN_VALUE_REFS:
             raise JobRejected(
-                "stage C: credential-like value_ref is rejected",
+                "credential-like value_ref is rejected; use auth.credential_ref instead",
                 details={"value_ref": field.value_ref},
             )
     return job

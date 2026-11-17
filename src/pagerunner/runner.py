@@ -17,6 +17,7 @@ from .executor.steps.form_submit import run_form_submit
 from .inbound.validator import validate_job
 from .models.job import Job
 from .models.result import ErrorPayload, Result
+from .session.credentials import CredentialStore
 from .session.profile import ProfileStore
 from .session.state import ProcessedJobs
 
@@ -37,7 +38,11 @@ def run_job(
     job_id = str(raw.get("job_id") or "unknown")
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         try:
-            job = validate_job(raw)
+            job = validate_job(
+                raw,
+                allow_login=settings.allow_login_jobs,
+                allowed_hosts=settings.allowed_hosts,
+            )
             active_store = store if store is not None else ProfileStore(settings.profile_dir)
             active_store.ensure_private()
             active_rng = rng if rng is not None else random.Random()
@@ -68,27 +73,37 @@ def maybe_skip_duplicate(raw: dict[str, Any], state_dir: Path) -> Result | None:
 def _execute(
     job: Job, settings: Settings, store: ProfileStore, rng: random.Random
 ) -> tuple[str | None, str | None]:
+    credentials = CredentialStore(settings.credentials_store) if job.auth is not None else None
     try:
         session = BrowserSession.launch(settings)
     except Exception as exc:
         raise RunnerError(f"browser session failed to start: {exc}") from exc
+    mask_selectors = job.auth.mask_selectors if job.auth is not None else []
     try:
-        run_form_submit(session.page, job, store, rng)
-        screenshot = _capture_screenshot(session.page, settings, job.job_id)
+        run_form_submit(session.page, job, store, rng, credentials=credentials)
+        screenshot = _capture_screenshot(session.page, settings, job.job_id, mask_selectors)
         return session.page.url, screenshot
     except RunnerError as exc:
         with contextlib.suppress(Exception):
-            exc.details["screenshot"] = _capture_screenshot(session.page, settings, job.job_id)
+            exc.details["screenshot"] = _capture_screenshot(
+                session.page, settings, job.job_id, mask_selectors
+            )
         raise
     finally:
         session.close()
 
 
-def _capture_screenshot(page: Page, settings: Settings, job_id: str) -> str:
+def _capture_screenshot(
+    page: Page, settings: Settings, job_id: str, mask_selectors: list[str] | None = None
+) -> str:
     settings.artifact_dir.mkdir(parents=True, exist_ok=True)
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job_id)
     path = settings.artifact_dir / f"{safe_id}.png"
-    page.screenshot(path=str(path), full_page=True)
+    kwargs: dict[str, Any] = {}
+    if mask_selectors:
+        kwargs["mask"] = [page.locator(selector) for selector in mask_selectors]
+        kwargs["mask_color"] = "#000000"
+    page.screenshot(path=str(path), full_page=True, **kwargs)
     return str(path)
 
 

@@ -11,15 +11,15 @@ milestone, P2 = later, P3 = idea/parked.
 | B-01 | P0 | MVP-1: runner core on `main` — contracts, validator, executor, reporter, health, tests, CI green | done |
 | B-02 | P0 | Repo hardening for external review: LICENSE, SECURITY.md, CONTRIBUTING.md, templates, runbook, gitleaks + coverage in CI | done |
 | B-03 | P0 | Result outbox (no result lost on network failure) + job idempotency (`processed.json`) | done |
+| B-10 | P0 | Login feature (stage C2): encrypted local credential store (Fernet/AES-GCM, key `0600`), `auth` block in job schema, login step, screenshot masking of password fields, policy flags `PAGE_RUNNER_ALLOW_LOGIN_JOBS` (default false) + `PAGE_RUNNER_ALLOWED_HOSTS` (default `["*"]`); C1 banking/payment always blocked; mock login page + tests | done |
+| B-13 | P1 | Credential-usage audit log: `credential_ref` + timestamp only, never values (shipped with B-10) | done |
 
 ## MVP-2 (current milestone)
 
 | ID | Priority | Item | Status | Notes |
 | --- | --- | --- | --- | --- |
-| B-10 | P0 | **Login feature (autonomy stage C2)**: `credential_ref` in job schema, encrypted local credential store on the Pi (Fernet/AES-GCM, key file `0600`), `auth` block with login selectors, login step before form steps, password-field masking in screenshots, values never in logs/results; policy flags `PAGE_RUNNER_ALLOW_LOGIN_JOBS` (default false) + `PAGE_RUNNER_ALLOWED_HOSTS` (default `["*"]`, mechanism ready to restrict); C1 (banking/payment) stays hard-blocked; mock login page + tests | next | PO decision 2026-11-17: all hosts allowed (`*`), whitelist mechanism prepared |
-| B-11 | P0 | Pi arrival: execute `docs/runbook.md` end-to-end (install, systemd, `ss -tlnp` loopback check, mock jobs, kill/restart) and report acceptance criteria 1–5 | next (blocked on hardware) | full CI/CD pipeline runs on the Pi |
+| B-11 | P0 | Pi arrival: execute `docs/runbook.md` end-to-end (install, systemd, `ss -tlnp` loopback check, mock jobs incl. login flow, kill/restart) and report acceptance criteria 1–5 | next (blocked on hardware) | full CI/CD pipeline runs on the Pi |
 | B-12 | P1 | Hard per-job watchdog timeout (process-level kill of a hanging browser, beyond Playwright timeouts) | planned | protects against stuck pages |
-| B-13 | P1 | Audit log for credential usage: `credential_ref` + timestamp only, never values | planned | ships with B-10 |
 
 ## Later milestones
 

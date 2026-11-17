@@ -2,3 +2,4 @@ playwright==1.65.2
 pydantic==2.14.3
 httpx==0.28.1
 python-dotenv==1.2.4
+cryptography==50.0.2

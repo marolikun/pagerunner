@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import logging
 import signal
@@ -20,6 +21,7 @@ from .logging_config import configure_logging
 from .models.result import Result
 from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
+from .session.credentials import CredentialStore
 from .session.state import ProcessedJobs
 
 logger = logging.getLogger("pagerunner")
@@ -38,13 +40,47 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--env-file", type=Path, default=None, help="optional dotenv file")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command")
+    cred = sub.add_parser(
+        "credentials",
+        help="manage the local encrypted credential store (values are never printed or logged)",
+    )
+    cred_actions = cred.add_subparsers(dest="action", required=True)
+    p_set = cred_actions.add_parser("set", help="add/update a credential (interactive, no echo)")
+    p_set.add_argument("ref")
+    p_del = cred_actions.add_parser("delete", help="delete a credential")
+    p_del.add_argument("ref")
+    cred_actions.add_parser("list", help="list credential refs (names only)")
     return parser
+
+
+def _handle_credentials(args: argparse.Namespace, settings: Settings) -> int:
+    store = CredentialStore(settings.credentials_store)
+    if args.action == "list":
+        for ref in store.list_refs():
+            print(ref)
+        return 0
+    if args.action == "set":
+        username = input("username: ")
+        password = getpass.getpass("password: ")
+        store.set(args.ref, username, password)
+        print(f"stored credential ref '{args.ref}' (value not displayed)")
+        return 0
+    if args.action == "delete":
+        if store.delete(args.ref):
+            print(f"deleted credential ref '{args.ref}'")
+            return 0
+        print(f"unknown credential ref '{args.ref}'", file=sys.stderr)
+        return 1
+    return 2
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging()
     settings = load_settings(env_file=args.env_file)
+    if args.command == "credentials":
+        return _handle_credentials(args, settings)
     if args.job_file is not None:
         raw: Any = json.loads(args.job_file.read_text(encoding="utf-8"))
         result = _execute_once(raw, settings)

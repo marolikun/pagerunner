@@ -5,7 +5,9 @@ import pytest
 from pagerunner.errors import (
     BotDetection,
     CaptchaUnsolvable,
+    CredentialMissing,
     JobRejected,
+    LoginFailed,
     NetworkFailure,
     PageStructureChanged,
     ProfileValueMissing,
@@ -25,6 +27,8 @@ CASES = [
     (BotDetection, "bot_detection"),
     (StageBRequired, "stage_b_required"),
     (ProfileValueMissing, "profile_value_missing"),
+    (CredentialMissing, "credential_missing"),
+    (LoginFailed, "login_failed"),
 ]
 
 
