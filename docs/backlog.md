@@ -1,0 +1,43 @@
+# Backlog (product-owner view)
+
+Prioritized discussion basis. Status values: `done`, `next`, `planned`, `parked`.
+Priorities: P0 = needed for the current milestone to be trustworthy, P1 = next
+milestone, P2 = later, P3 = idea/parked.
+
+## Done
+
+| ID | Priority | Item | Status |
+| --- | --- | --- | --- |
+| B-01 | P0 | MVP-1: runner core on `main` — contracts, validator, executor, reporter, health, tests, CI green | done |
+| B-02 | P0 | Repo hardening for external review: LICENSE, SECURITY.md, CONTRIBUTING.md, templates, runbook, gitleaks + coverage in CI | done |
+| B-03 | P0 | Result outbox (no result lost on network failure) + job idempotency (`processed.json`) | done |
+
+## MVP-2 (current milestone)
+
+| ID | Priority | Item | Status | Notes |
+| --- | --- | --- | --- | --- |
+| B-10 | P0 | **Login feature (autonomy stage C2)**: `credential_ref` in job schema, encrypted local credential store on the Pi (Fernet/AES-GCM, key file `0600`), `auth` block with login selectors, login step before form steps, password-field masking in screenshots, values never in logs/results; policy flags `PAGE_RUNNER_ALLOW_LOGIN_JOBS` (default false) + `PAGE_RUNNER_ALLOWED_HOSTS` (default `["*"]`, mechanism ready to restrict); C1 (banking/payment) stays hard-blocked; mock login page + tests | next | PO decision 2026-11-17: all hosts allowed (`*`), whitelist mechanism prepared |
+| B-11 | P0 | Pi arrival: execute `docs/runbook.md` end-to-end (install, systemd, `ss -tlnp` loopback check, mock jobs, kill/restart) and report acceptance criteria 1–5 | next (blocked on hardware) | full CI/CD pipeline runs on the Pi |
+| B-12 | P1 | Hard per-job watchdog timeout (process-level kill of a hanging browser, beyond Playwright timeouts) | planned | protects against stuck pages |
+| B-13 | P1 | Audit log for credential usage: `credential_ref` + timestamp only, never values | planned | ships with B-10 |
+
+## Later milestones
+
+| ID | Priority | Item | Status | Notes |
+| --- | --- | --- | --- | --- |
+| B-20 | P1 | More field actions: select dropdown, radio, date picker | planned | extends `FormField.action` |
+| B-21 | P2 | New job types: `monitor` (page check → diff/report), multi-step petition flow | planned | reuses executor steps |
+| B-22 | P2 | Concurrency > 1 (`PAGE_RUNNER_MAX_CONCURRENCY`) with isolated browser contexts | planned | MVP runs 1 job at a time by design |
+| B-23 | P2 | TPM2 sealing of the credential-store key (hardware-bound) | planned | after B-10; Pi needs a TPM HAT |
+| B-24 | P2 | Go public: enable Secret Scanning/push protection (free for public), community health files, announcement | planned | repo is already public-ready (no personal data in history) |
+| B-25 | P3 | Optional OS-keyring backend for the credential store (SecretService) when a desktop session exists | parked | headless Pi uses the encrypted-file backend |
+| B-26 | P3 | Image-captcha solving attempt with strict limits; otherwise stage B | parked | never loop against bot detection |
+| B-27 | P3 | Politeness config: minimum delay between jobs / per-host rate limits | parked | good-citizen behaviour |
+
+## Dependency policy (PO decision 2026-11-17)
+
+Always use current, maintained library versions (future-proof, robust, secure,
+updatable). All dependencies are pinned to exact current versions in
+`requirements.txt` / `requirements-dev.txt`; Dependabot proposes weekly updates
+(including majors — each is validated by the full CI before merge). CI actions and
+pre-commit hooks are pinned to current tags.

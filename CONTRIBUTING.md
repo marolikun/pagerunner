@@ -47,7 +47,12 @@ Requires Python 3.12+.
   `inbound/validator.py` — extend its tests when touching it.
 - The runner stays outbound-only: no new listeners; health endpoint loopback-only.
 
-## Dependency updates
+## Dependency policy
 
-Dependabot opens weekly PRs (`.github/dependabot.yml`); major bumps are ignored
-until the current milestone is stable. Merge only green PRs.
+Always use current, maintained versions (future-proof / robust / secure / updatable):
+
+- Exact pins in `requirements.txt` and `requirements-dev.txt`; update them deliberately.
+- Dependabot opens weekly PRs (`.github/dependabot.yml`), including major bumps —
+  every bump must pass the full CI (ruff, black, mypy, tests incl. integration,
+  coverage, gitleaks) before merge. Merge only green PRs.
+- CI actions and pre-commit hooks are pinned to current exact tags.

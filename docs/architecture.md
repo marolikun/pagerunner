@@ -160,6 +160,7 @@ Every error payload contains `job_id`, `message`, optional `details` and a
 - `README.md` — what it is, 15-minute quickstart, configuration, service, security checks
 - `docs/architecture.md` — this document (living architecture)
 - `docs/runbook.md` — host setup + verification checklist (used when the Pi arrives)
+- `docs/backlog.md` — prioritized backlog (PO view) and dependency policy
 - `CONTRIBUTING.md` — dev workflow, style, testing and security rules for changes
 - `SECURITY.md` — security policy, scope, reporting
 - `.github/` — CI, Dependabot, PR/issue templates; `deploy/` — systemd unit; `examples/` — synthetic fixtures
