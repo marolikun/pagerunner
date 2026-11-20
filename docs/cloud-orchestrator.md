@@ -69,7 +69,7 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
 `<public-app-url>/api` and the contract paths are `/api/jobs/next` + `/api/results`.
 
 0. **Prereqs:** `mistral` CLI (v0.18+; else `curl -fsSL https://mistral.ai/cli/install.sh | MISTRAL_NO_MODIFY_PATH=1 MISTRAL_INSTALL_BUN=1 bash`, then add `~/.mistral/bin` to `PATH`), Docker running (local Postgres), and **`mistral login` in a browser (one-time, your action)**; then `mistral context set` to org `Markus` / workspace `Default Workspace` (IDs from the MCP `whoami`).
-1. **Repo:** create e.g. `marolikun/pagerunner-orchestrator` on GitHub yourself (assistants must not create repos), clone it, work inside it.
+1. **Repo:** `marolikun/pagerunner-orchestrator` (created by the operator 2026-11-21, private) — clone it, work inside it. The app is already scaffolded and implements the contract (see its README).
 2. **Scaffold:** `mistral init . --caps fastapi,postgres,apps -y` (core is automatic; no frontend/worker needed for phase 1).
 3. **Routers** (directory tree = URL tree under `apps/api/src/api/routers/`, mounted at `/api`):
    - `api/runner/__init__.py`: declare the access group with a Bearer dependency — read the key from the secret/env (`ORCH_API_KEY`), compare with `secrets.compare_digest`, else `401`. Never hardcode it.
