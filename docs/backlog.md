@@ -13,12 +13,13 @@ milestone, P2 = later, P3 = idea/parked.
 | B-03 | P0 | Result outbox (no result lost on network failure) + job idempotency (`processed.json`) | done |
 | B-10 | P0 | Login feature (stage C2): encrypted local credential store (Fernet/AES-GCM, key `0600`), `auth` block in job schema, login step, screenshot masking of password fields, policy flags `PAGE_RUNNER_ALLOW_LOGIN_JOBS` (default false) + `PAGE_RUNNER_ALLOWED_HOSTS` (default `["*"]`); C1 banking/payment always blocked; mock login page + tests | done |
 | B-13 | P1 | Credential-usage audit log: `credential_ref` + timestamp only, never values (shipped with B-10) | done |
+| B-11 | P0 | Pi in Betrieb: PageRunner installiert und lauffähig (PO confirmation); acceptance checks per runbook still to be reported back | done |
 
 ## MVP-2 (current milestone)
 
 | ID | Priority | Item | Status | Notes |
 | --- | --- | --- | --- | --- |
-| B-11 | P0 | Pi arrival: execute `docs/runbook.md` end-to-end (install, systemd, `ss -tlnp` loopback check, mock jobs incl. login flow, kill/restart) and report acceptance criteria 1–5 | next (blocked on hardware) | full CI/CD pipeline runs on the Pi |
+| B-28 | P0 | **Orchestrator-Queue (Mistral-Cloud)** — top of the list: implement the job/result endpoints per `docs/orchestrator-api.md` cloud-side (chat/e-mail/Slack → job JSON in queue); Pi side only wires env vars. Repo delivers: contract + JSON schemas (`docs/contracts/`) + reference mock (`tools/mock_orchestrator.py`) + contract test | next | repo part done in this commit; cloud part is Mistral-side |
 | B-12 | P1 | Hard per-job watchdog timeout (process-level kill of a hanging browser, beyond Playwright timeouts) | planned | protects against stuck pages |
 
 ## Later milestones

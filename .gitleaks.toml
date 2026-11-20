@@ -1,5 +1,5 @@
 title = "pagerunner gitleaks config"
 
 [allowlist]
-  description = "Example env file contains only placeholder values"
-  paths = ['''examples/env\.example''']
+  description = "Example env file and mock tool contain only placeholder values"
+  paths = ['''examples/env\.example''', '''tools/.*''']

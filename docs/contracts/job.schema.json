@@ -1,0 +1,262 @@
+{
+  "$defs": {
+    "AuthStep": {
+      "description": "Login step (autonomy stage C2). Credentials are referenced, never embedded.",
+      "properties": {
+        "credential_ref": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Credential Ref",
+          "type": "string"
+        },
+        "username_selector": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Username Selector",
+          "type": "string"
+        },
+        "password_selector": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Password Selector",
+          "type": "string"
+        },
+        "submit_selector": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Submit Selector",
+          "type": "string"
+        },
+        "success_text": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Success Text"
+        },
+        "success_url_contains": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Success Url Contains"
+        },
+        "mask_selectors": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Mask Selectors",
+          "type": "array"
+        }
+      },
+      "required": [
+        "credential_ref",
+        "username_selector",
+        "password_selector",
+        "submit_selector"
+      ],
+      "title": "AuthStep",
+      "type": "object"
+    },
+    "CaptchaStep": {
+      "properties": {
+        "selector": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Selector",
+          "type": "string"
+        },
+        "kind": {
+          "default": "checkbox",
+          "enum": [
+            "checkbox",
+            "pow",
+            "image"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "challenge_selector": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Challenge Selector"
+        }
+      },
+      "required": [
+        "selector"
+      ],
+      "title": "CaptchaStep",
+      "type": "object"
+    },
+    "FormField": {
+      "properties": {
+        "selector": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Selector",
+          "type": "string"
+        },
+        "value_ref": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Value Ref",
+          "type": "string"
+        },
+        "action": {
+          "default": "fill",
+          "enum": [
+            "fill",
+            "check"
+          ],
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "selector",
+        "value_ref"
+      ],
+      "title": "FormField",
+      "type": "object"
+    }
+  },
+  "description": "Validated inbound job envelope. Values are referenced, never embedded.",
+  "properties": {
+    "job_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "type": {
+      "const": "form_submit",
+      "default": "form_submit",
+      "title": "Type",
+      "type": "string"
+    },
+    "url": {
+      "format": "uri",
+      "maxLength": 2083,
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+    },
+    "auth": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AuthStep"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "cookie_banner_selector": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cookie Banner Selector"
+    },
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/FormField"
+      },
+      "title": "Fields",
+      "type": "array"
+    },
+    "submit_selector": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Submit Selector"
+    },
+    "success_text": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Success Text"
+    },
+    "success_url_contains": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Success Url Contains"
+    },
+    "captcha": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CaptchaStep"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "timeout_s": {
+      "default": 120,
+      "maximum": 3600,
+      "minimum": 10,
+      "title": "Timeout S",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "job_id",
+    "url"
+  ],
+  "title": "Job",
+  "type": "object"
+}

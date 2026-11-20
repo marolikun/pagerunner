@@ -87,7 +87,31 @@ The mock-site checks 3–5 are also automated as integration tests in CI
 - Rotation/retention of screenshots under `/var/lib/pagerunner/artifacts` is an operator
   decision; delete manually or via cron.
 
-## 7. Troubleshooting
+## 7. Orchestrator anbinden (Mistral-Cloud)
+
+The contract is fixed in [orchestrator-api.md](orchestrator-api.md); test against the
+reference mock first, then wire the real cloud endpoints:
+
+```bash
+# 0) locally/on a test host: run the mock orchestrator (contract reference impl)
+python tools/mock_orchestrator.py --port 9000 --api-key dev-key \
+    --jobs-dir examples --received-dir /tmp/received
+
+# 1) on the Pi, /etc/pagerunner/env:
+PAGE_RUNNER_JOB_ENDPOINT=https://<orchestrator-host>/jobs/next
+PAGE_RUNNER_RESULT_ENDPOINT=https://<orchestrator-host>/results
+PAGE_RUNNER_API_KEY=<secret>
+
+# 2) restart and verify
+sudo systemctl restart pagerunner
+curl -s http://127.0.0.1:8080/health | jq '{jobs_processed, outbox_pending, last_poll}'
+sudo journalctl -u pagerunner -f
+```
+
+Jobs arrive outbound-only every `PAGE_RUNNER_POLL_INTERVAL_S` (default 5 s); results
+(incl. screenshots) are POSTed to `/results` and retried from the outbox on failure.
+
+## 8. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |

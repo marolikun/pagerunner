@@ -1,0 +1,57 @@
+# Orchestrator API contract (v1)
+
+The Mistral cloud exposes exactly **two endpoints** that the Pi consumes — always
+outbound, never inbound. The schemas are generated from the runner's pydantic models
+and are the single source of truth:
+
+- [contracts/job.schema.json](contracts/job.schema.json) — a job the queue returns
+- [contracts/result.schema.json](contracts/result.schema.json) — a result the runner posts
+
+Reference implementation for local/CI testing: `tools/mock_orchestrator.py`.
+
+## Authentication
+
+Every request carries `Authorization: Bearer $PAGE_RUNNER_API_KEY`.
+`401`/`403` mean a configuration error on one of the two sides (the runner surfaces
+them as `network_error` with backoff — check the key and endpoint host).
+
+## `GET {base}/jobs/next` — fetch next job
+
+- `204 No Content` → queue empty (runner polls again after `PAGE_RUNNER_POLL_INTERVAL_S`, default 5 s).
+- `200 OK` + Job JSON object (must validate against `job.schema.json`).
+- The runner answers immediately; no long-polling required. Client timeout 15 s.
+- `job_id` must be unique per task. Redelivery is safe (the runner dedupes terminal
+  results by `job_id`), but the queue should deliver each job once.
+- The runner validates every job before executing: schema + policy (stage C1
+  banking/payment always rejected; stage C2 login requires
+  `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` and a host in `PAGE_RUNNER_ALLOWED_HOSTS`;
+  plain `http` only for loopback/private hosts). Rejected jobs come back as a result
+  with `error.taxonomy = "job_rejected"` — treat that as terminal for the job.
+
+## `POST {base}/results` — report a result
+
+- `Content-Type: multipart/form-data`
+  - form field `result`: Result JSON (must validate against `result.schema.json`)
+  - optional file field `screenshot`: `image/png` evidence
+- `2xx` → ack; the runner removes the entry from its local outbox.
+- non-`2xx` → treated as transient: the runner spools the result into
+  `PAGE_RUNNER_OUTBOX_DIR` and retries on the next poll cycle and at startup
+  (at-least-once delivery; dedupe by `job_id` on the orchestrator side).
+- Client timeout 30 s.
+
+## TLS / network posture
+
+Production endpoints must be `https`. The runner itself opens no inbound ports;
+its only listener is the health endpoint on loopback (`127.0.0.1:8080`).
+
+## Wiring on the Pi
+
+```bash
+# /etc/pagerunner/env
+PAGE_RUNNER_JOB_ENDPOINT=https://<orchestrator-host>/jobs/next
+PAGE_RUNNER_RESULT_ENDPOINT=https://<orchestrator-host>/results
+PAGE_RUNNER_API_KEY=<secret>
+```
+
+Verify with the health endpoint: `curl -s http://127.0.0.1:8080/health` exposes
+`jobs_processed`, `outbox_pending`, `last_poll`. See [runbook.md](runbook.md) §8.
