@@ -14,6 +14,7 @@ milestone, P2 = later, P3 = idea/parked.
 | B-10 | P0 | Login feature (stage C2): encrypted local credential store (Fernet/AES-GCM, key `0600`), `auth` block in job schema, login step, screenshot masking of password fields, policy flags `PAGE_RUNNER_ALLOW_LOGIN_JOBS` (default false) + `PAGE_RUNNER_ALLOWED_HOSTS` (default `["*"]`); C1 banking/payment always blocked; mock login page + tests | done |
 | B-13 | P1 | Credential-usage audit log: `credential_ref` + timestamp only, never values (shipped with B-10) | done |
 | B-11 | P0 | Pi in Betrieb: PageRunner installiert und lauffähig (PO confirmation); acceptance checks per runbook still to be reported back | done |
+| B-29 | P0 | Local orchestrator into the repo (bridge): `tools/local_orchestrator.py` (contract paths `/jobs/next` + `/results`, hot-drop `incoming/`, visible claim in `active/`, timestamped collision-free `results/`, contract-schema validation, constant-time token from `0600` env file, loopback-only) + `deploy/local-orchestrator.service` + contract tests; fixes from briefing v2: `.coverage` untracked + gitignore, runbook xvfb/env-duplicate/Pi-facts, mock screenshot naming | done |
 
 ## MVP-2 (current milestone)
 

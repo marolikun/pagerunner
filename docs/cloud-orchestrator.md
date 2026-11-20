@@ -1,0 +1,56 @@
+# Mistral cloud orchestrator — blueprint (B-28)
+
+The Pi side is frozen (see [orchestrator-api.md](orchestrator-api.md)); this document is
+the build plan for the cloud side, which turns chat/e-mail/Slack/scheduled intents into
+schema-conformant jobs and persists results. The Pi stays outbound-only: job intake is
+always via the poll channel, never via an inbound port on the Pi.
+
+## Must-have requirements (derived from the frozen contract)
+
+1. Exactly two endpoints per [orchestrator-api.md](orchestrator-api.md):
+   `GET {base}/jobs/next` (Bearer `PAGE_RUNNER_API_KEY`, `204` = empty, `200` + job JSON;
+   **consuming** — one GET serves the job once, FIFO) and
+   `POST {base}/results` (multipart: `result` JSON + optional `screenshot` PNG; `2xx` = ack).
+2. Persistent job queue with claim semantics. The runner additionally dedupes terminal
+   results client-side by `job_id`, so an accidental re-serve is harmless but must not
+   happen in normal operation.
+3. HTTPS only in production. No other auth scheme towards the Pi.
+4. Result persistence (JSON + screenshot) as the cloud-side evidence store, addressable
+   by `job_id` + timestamp.
+5. Phase-2 intake channels: chat / webhook / Slack enqueue schema-conformant job JSON
+   (validate against `contracts/job.schema.json` before enqueueing; reject with a clear
+   error otherwise). Simple queue management (list, delete; prioritization later).
+6. No cloud→Pi access of any kind: the Pi health endpoint is strictly `127.0.0.1:8080`.
+   Pi state visible in the cloud only via runner-originated traffic (result payload /
+   periodic status), never by pulling from the Pi.
+
+## Architecture options (decision: Markus + Vibe, criteria below)
+
+- **Option A — Mistral Workflow/App (AI Studio):** no own infra, scheduler built in,
+  native connectors for Slack etc. (good for phase 2). Open question: persistent
+  multi-job queue semantics and multipart handling inside the workflow model.
+- **Option B — small standalone HTTPS service** (any hoster): full control over queue
+  persistence (file/DB) and multipart; classic deployment, more operating load.
+
+Decision criteria: unattended 24/7 operation without separate ops effort, phase-2
+connector integration, and clean multipart support (the only suspected stumbling block
+of option A).
+
+## Follow-up order after the cloud queue exists
+
+1. Local orchestrator in repo (bridge, `tools/local_orchestrator.py`) — done, see runbook.
+2. Minimal cloud queue (queue + results only, no intake UI); switch on the Pi via the
+   three env vars (`PAGE_RUNNER_JOB_ENDPOINT`, `PAGE_RUNNER_RESULT_ENDPOINT`,
+   `PAGE_RUNNER_API_KEY`) → `systemctl restart pagerunner`.
+3. Intake channels (chat/Slack) — phase 2.
+4. B-12 watchdog timeout (backlog).
+5. Credential workflow only when a real login-job use case exists (credentials are only
+   ever captured on the Pi via `pagerunner credentials set`).
+
+## Operator decisions to respect (unchanged)
+
+- `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` + `PAGE_RUNNER_ALLOWED_HOSTS=*` is an active,
+  deliberate operator decision; the C1 guard (banking/payment always rejected) stays
+  hard-active and must not be weakened — also not cloud-side.
+- Credentials are only ever captured directly on the Pi, never via chats, agents or git.
+- Repo stays public-ready: neutral naming, no personal data in commits.

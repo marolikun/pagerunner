@@ -17,7 +17,9 @@ the **encrypted local credential store** (`PAGE_RUNNER_CREDENTIALS_STORE`, defau
 Jobs reference them via `credential_ref`; the orchestrator/cloud never receives
 plaintext. Values are decrypted only in memory during a job, are never logged or
 reported, and password fields are masked in screenshots. Manage them with
-`python -m pagerunner credentials set|list|delete <ref>` (interactive, no echo).
+`python -m pagerunner credentials set|list|delete <ref>` (interactive, no echo) — only ever
+directly on the Pi, never via chat, agents or git. Synthetic values only in the repo
+(`examples/profile_store.example.json`); real values only in the local profile store.
 
 Stage C1 (banking, payments, credit cards) is always rejected during inbound validation,
 even for login jobs.

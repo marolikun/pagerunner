@@ -173,6 +173,7 @@ Every error payload contains `job_id`, `message`, optional `details` and a
 - `docs/architecture.md` — this document (living architecture)
 - `docs/runbook.md` — host setup + verification checklist (used when the Pi arrives)
 - `docs/backlog.md` — prioritized backlog (PO view) and dependency policy
+- `docs/orchestrator-api.md` + `docs/cloud-orchestrator.md` — cloud contract and cloud-queue build plan; `tools/` holds the reference mock and the local bridge queue
 - `CONTRIBUTING.md` — dev workflow, style, testing and security rules for changes
 - `SECURITY.md` — security policy, scope, reporting
 - `.github/` — CI, Dependabot, PR/issue templates; `deploy/` — systemd unit; `examples/` — synthetic fixtures

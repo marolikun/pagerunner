@@ -17,6 +17,9 @@ venv/
 data/
 artifacts/
 *.log
+.coverage
+received/
+htmlcov/
 
 # OS
 .DS_Store

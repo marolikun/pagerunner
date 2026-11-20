@@ -5,18 +5,25 @@ Everything here is outbound-only: the runner opens no inbound ports.
 
 ## 1. Install
 
+Proven on Raspberry Pi 5 (8 GB, headless) with Raspberry Pi OS Lite (Debian 13 "trixie",
+native arm64 — no 32-bit/hybrid setup, that path is a dead end) and Python 3.13.5 (3.12+ ok):
+
 ```bash
 sudo apt-get update
-sudo apt-get install -y xvfb python3.12 python3.12-venv git
+sudo apt-get install -y xvfb python3.13 python3.13-venv git
+# Node.js 22 via NodeSource is required by Playwright (system node is too old):
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -
+sudo apt-get install -y nodejs          # /usr/bin/node  (PLAYWRIGHT_NODEJS_PATH)
 
 sudo useradd --system --home /var/lib/pagerunner --shell /usr/sbin/nologin pagerunner
-sudo mkdir -p /opt/pagerunner /etc/pagerunner /var/lib/pagerunner
-sudo git clone https://github.com/marolikun/pagerunner.git /opt/pagerunner
+sudo mkdir -p /opt/pagerunner /etc/pagerunner /var/lib/pagerunner /opt/pagerunner-browsers
+sudo git clone <deploy-key-clone-url> /opt/pagerunner   # HTTPS fails for a private repo -> deploy key
 cd /opt/pagerunner
-sudo python3.12 -m venv .venv
+sudo python3.13 -m venv .venv
 sudo .venv/bin/pip install -r requirements.txt
 sudo .venv/bin/pip install -e .
-sudo .venv/bin/python -m playwright install --with-deps chromium
+# shared, world-readable browser path for all users (PLAYWRIGHT_BROWSERS_PATH):
+sudo PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers .venv/bin/python -m playwright install --with-deps chromium
 ```
 
 ## 2. Configure secrets (never in git)
@@ -26,6 +33,14 @@ sudo cp examples/env.example /etc/pagerunner/env
 sudoedit /etc/pagerunner/env            # fill PAGE_RUNNER_* values
 sudo chown root:pagerunner /etc/pagerunner/env
 sudo chmod 600 /etc/pagerunner/env
+```
+
+Also set the proven Playwright variables (replace existing lines in the env file — never
+append duplicates, systemd `EnvironmentFile` lets the *last* line win):
+
+```
+PLAYWRIGHT_NODEJS_PATH=/usr/bin/node
+PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers
 ```
 
 ## 3. Profile store (personal data, local only)
@@ -71,7 +86,7 @@ sudo journalctl -u pagerunner -f        # structured JSON logs, correlated via j
 | Service up | `systemctl is-active pagerunner` | `active` |
 | Health (loopback only) | `curl -s http://127.0.0.1:8080/health` | JSON with `status: ok`, version, counters |
 | **No inbound port** | `ss -tlnp \| grep pagerunner` | only `127.0.0.1:8080`; nothing on `0.0.0.0`/LAN |
-| Mock job end-to-end | `PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile PAGE_RUNNER_ARTIFACT_DIR=/var/lib/pagerunner/artifacts sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --job-file <(sed "s/8765/8765/" examples/job_mock_success.json)` with mock site served on 127.0.0.1:8765 | result JSON `"status": "success"` + screenshot in artifacts dir |
+| Mock job end-to-end | serve mocksite first (`python3 -m http.server 8765 --bind 127.0.0.1 --directory /opt/pagerunner/mocksite`), then as service user with inline env (the env file is root-only) and **xvfb** (headless Pi!): `sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile PAGE_RUNNER_ARTIFACT_DIR=/var/lib/pagerunner/artifacts PLAYWRIGHT_NODEJS_PATH=/usr/bin/node PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers xvfb-run -a /opt/pagerunner/.venv/bin/python -m pagerunner --job-file /opt/pagerunner/examples/job_mock_success.json` | result JSON `"status": "success"` + screenshot in artifacts dir, owned by pagerunner |
 | Broken selector | job pointing at `broken.html` | `selector_not_found` + screenshot, no crash |
 | Unsolvable captcha | `examples/job_mock_captcha.json` against `captcha.html` | `stage_b_required` within timeout |
 | Kill + restart | `sudo systemctl restart pagerunner` then `pgrep -af chromium` | no leftover chromium processes (`KillMode=mixed` + session cleanup) |
@@ -82,7 +97,14 @@ The mock-site checks 3–5 are also automated as integration tests in CI
 ## 6. Operate
 
 - Logs: `journalctl -u pagerunner -f` (JSON lines; filter with `jq 'select(.job_id=="..."')`).
-- Update: `cd /opt/pagerunner && sudo git pull && sudo systemctl restart pagerunner`.
+- Deploy: pull-based and a human decision — `bash ~/update-pagerunner.sh` as the operator
+  user: `git pull` → diff review → pip install on `requirements.txt` change, editable
+  reinstall on `pyproject.toml` change, unit copy + `daemon-reload` on unit change,
+  chromium re-download (with `PLAYWRIGHT_BROWSERS_PATH`) on playwright bump → restart →
+  health check. Rollback: `sudo git reset --hard <sha>` + restart (editable install makes
+  rollback instant). No auto-pull on the Pi.
+- systemd `ReadWritePaths` allows writes only under `/var/lib/pagerunner` and
+  `/opt/pagerunner` — new features must not write elsewhere without extending the unit.
 - Stop: `sudo systemctl stop pagerunner` (chromium children are killed via `KillMode=mixed`).
 - Rotation/retention of screenshots under `/var/lib/pagerunner/artifacts` is an operator
   decision; delete manually or via cron.
@@ -111,12 +133,41 @@ sudo journalctl -u pagerunner -f
 Jobs arrive outbound-only every `PAGE_RUNNER_POLL_INTERVAL_S` (default 5 s); results
 (incl. screenshots) are POSTed to `/results` and retried from the outbox on failure.
 
-## 8. Troubleshooting
+## 8. Local orchestrator (bridge until the cloud queue exists)
+
+`tools/local_orchestrator.py` implements the same frozen contract locally, loopback-only
+(`127.0.0.1:8090`), with folder semantics: drop `job_*.json` into
+`/var/lib/local-orchestrator/incoming/` at any time (hot drop, FIFO by mtime); the claim
+atomically moves the file to `active/` (visible in-progress job); results land in
+`results/<timestamp>_<job_id>.json` (+ `.png` screenshot) and the claim is cleared.
+The token comes from a `0600` root env file and is compared constant-time.
+
+```bash
+sudo mkdir -p /etc/local-orchestrator /var/lib/local-orchestrator
+sudo cp deploy/local-orchestrator.service /etc/systemd/system/
+printf 'LOCAL_ORCH_TOKEN=<secret>\n' | sudo tee /etc/local-orchestrator/env
+sudo chown root:pagerunner /etc/local-orchestrator/env
+sudo chmod 600 /etc/local-orchestrator/env
+sudo systemctl daemon-reload && sudo systemctl enable --now local-orchestrator
+# wire the runner to the bridge in /etc/pagerunner/env (replace lines, see §2):
+#   PAGE_RUNNER_JOB_ENDPOINT=http://127.0.0.1:8090/jobs/next
+#   PAGE_RUNNER_RESULT_ENDPOINT=http://127.0.0.1:8090/results
+#   PAGE_RUNNER_API_KEY=<same secret>
+sudo systemctl restart pagerunner
+sudo ss -tlnp | grep -E '8080|8090'   # must show only 127.0.0.1:8080 and 127.0.0.1:8090
+# smoke: sudo cp /opt/pagerunner/examples/job_mock_success.json /var/lib/local-orchestrator/incoming/
+#        -> job appears in active/, result + screenshot in results/, health counts up
+```
+
+Switch to the cloud queue later by changing only the three env vars (see §7); then disable
+the bridge: `sudo systemctl disable --now local-orchestrator`.
+
+## 9. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | `playwright` browser missing | `playwright install` not run as the service user path | rerun `python -m playwright install --with-deps chromium` in the venv |
-| Headful fails without X | service not wrapped in `xvfb-run` | use `deploy/pagerunner.service` as-is, or set `PAGE_RUNNER_HEADLESS=true` |
+| Headful fails without X („Missing X server") | manual `--job-file` run on the headless Pi without a display | wrap manual runs: `xvfb-run -a ... -m pagerunner --job-file ...` (see §5); the systemd unit already wraps with `xvfb-run -a`, or set `PAGE_RUNNER_HEADLESS=true` |
 | `job_rejected` for a job | stage C guard or schema | check `error.details` in the result JSON; never add credentials to jobs |
 | Health port already in use | another process on 8080 | set `PAGE_RUNNER_HEALTH_PORT` in `/etc/pagerunner/env` |
 | Result report fails | orchestrator endpoint down | check `network_error` in logs; the result is spooled in `/var/lib/pagerunner/outbox` and re-sent automatically (`ls` the dir, health shows `outbox_pending`) |

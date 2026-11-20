@@ -65,10 +65,18 @@ def test_orchestrator_contract_roundtrip(tmp_path: Path) -> None:
         assert deliver(result, settings, outbox) == "sent"
         assert outbox.pending() == []
 
-        stored = json.loads((received_dir / "contract-1.json").read_text(encoding="utf-8"))
+        stored_files = sorted(p.name for p in received_dir.iterdir())
+        assert any(name.endswith("_contract-1.json") for name in stored_files)
+        assert any(name.endswith("_contract-1.png") for name in stored_files)
+        stored = json.loads(
+            next(
+                p for p in received_dir.iterdir() if p.name.endswith("_contract-1.json")
+            ).read_text(encoding="utf-8")
+        )
         parsed = Result.model_validate(stored)
         assert parsed.status == "success"
-        assert (received_dir / "contract-1.png").read_bytes() == b"\x89PNG mock"
+        png = next(p for p in received_dir.iterdir() if p.name.endswith("_contract-1.png"))
+        assert png.read_bytes() == b"\x89PNG mock"
     finally:
         server.shutdown()
         server.server_close()

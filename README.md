@@ -59,7 +59,7 @@ cp examples/profile_store.example.json data/profile/values.json
 # terminal 3: execute one job
 PAGE_RUNNER_PROFILE_DIR="$PWD/data/profile" \
 PAGE_RUNNER_ARTIFACT_DIR="$PWD/artifacts" \
-python -m pagerunner --job-file examples/job_mock_success.json
+python -m pagerunner --job-file examples/job_mock_success.json   # on a headless host prefix with: xvfb-run -a
 ```
 
 Expected output: a JSON result with `"status": "success"` and a screenshot under
@@ -190,7 +190,8 @@ sudo systemctl restart pagerunner
 - [docs/roadmap.md](docs/roadmap.md) — business-readable roadmap (plain language)
 - [docs/architecture.md](docs/architecture.md) — components, job/result contracts, autonomy stages, error taxonomy, security model
 - [docs/runbook.md](docs/runbook.md) — step-by-step setup and verification on the Raspberry Pi (incl. `ss -tlnp` check and acceptance criteria)
-- [docs/orchestrator-api.md](docs/orchestrator-api.md) — the two-endpoint contract with the Mistral cloud (`/jobs/next`, `/results`) + JSON schemas in `docs/contracts/`; reference mock: `tools/mock_orchestrator.py`
+- [docs/orchestrator-api.md](docs/orchestrator-api.md) — the two-endpoint contract with the Mistral cloud (`/jobs/next`, `/results`) + JSON schemas in `docs/contracts/`; reference mock: `tools/mock_orchestrator.py`, local bridge queue: `tools/local_orchestrator.py`
+- [docs/cloud-orchestrator.md](docs/cloud-orchestrator.md) — build plan for the Mistral-side cloud queue (B-28)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules
 - [SECURITY.md](SECURITY.md) — security policy and how to report vulnerabilities
 - [examples/](examples/) — example jobs, env template, synthetic profile store

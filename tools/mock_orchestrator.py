@@ -18,6 +18,7 @@ import argparse
 import json
 import logging
 import threading
+import time
 from email.parser import BytesParser
 from email.policy import default as email_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -98,11 +99,13 @@ def make_handler(state: OrchestratorState) -> type[BaseHTTPRequestHandler]:
                 self._send(422, json.dumps({"error": f"invalid result payload: {exc}"}).encode())
                 return
             state.received_dir.mkdir(parents=True, exist_ok=True)
-            (state.received_dir / f"{result.job_id}.json").write_text(
+            stamp = time.strftime("%Y%m%dT%H%M%S")
+            base_name = f"{stamp}_{result.job_id}"
+            (state.received_dir / f"{base_name}.json").write_text(
                 result.model_dump_json(indent=2), encoding="utf-8"
             )
             if screenshot is not None:
-                (state.received_dir / screenshot[0]).write_bytes(screenshot[1])
+                (state.received_dir / f"{base_name}.png").write_bytes(screenshot[1])
             logger.info("received result for job %s (status=%s)", result.job_id, result.status)
             self._send(201, json.dumps({"ack": result.job_id}).encode())
 

@@ -36,6 +36,15 @@ visual analysis of screenshots), not during execution.
   the cloud never sees plaintext. Password fields are masked in screenshots; credential
   values are never logged or reported (audit log records only the ref + timestamp).
 
+## Active operator decisions (set on the Pi)
+
+- `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` + `PAGE_RUNNER_ALLOWED_HOSTS=*` — deliberate operator
+  decision; the C1 guard (banking/payment always rejected) is unaffected and stays hard-active.
+- Credentials are captured only directly on the Pi via `pagerunner credentials set <ref>` —
+  never via chat, agents or git.
+- Deploys on the Pi are pull-based human decisions (`~/update-pagerunner.sh`); no auto-pull.
+- The repo stays public-ready: neutral naming, no personal data in history.
+
 ## Non-goals
 
 - No mass operation / scraping, no public reachability, no inbound ports, no LLM at
