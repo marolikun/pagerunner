@@ -62,6 +62,26 @@ Binding conditions before the Pi is switched over:
    `systemctl restart pagerunner`, then verify via health (`jobs_processed`,
    `outbox_pending`, `last_poll`) and one smoke job end-to-end.
 
+## Implementation guide — Mistral App on AI Studio (Option A, decided 2026-11-21)
+
+The queue is a small Mistral App (FastAPI module + managed Postgres) deployed from a Git
+repository you control. Endpoints mount under `/api`, so the Pi's base URL is
+`<public-app-url>/api` and the contract paths are `/api/jobs/next` + `/api/results`.
+
+0. **Prereqs:** `mistral` CLI (v0.18+; else `curl -fsSL https://mistral.ai/cli/install.sh | MISTRAL_NO_MODIFY_PATH=1 MISTRAL_INSTALL_BUN=1 bash`, then add `~/.mistral/bin` to `PATH`), Docker running (local Postgres), and **`mistral login` in a browser (one-time, your action)**; then `mistral context set` to org `Markus` / workspace `Default Workspace` (IDs from the MCP `whoami`).
+1. **Repo:** create e.g. `marolikun/pagerunner-orchestrator` on GitHub yourself (assistants must not create repos), clone it, work inside it.
+2. **Scaffold:** `mistral init . --caps fastapi,postgres,apps -y` (core is automatic; no frontend/worker needed for phase 1).
+3. **Routers** (directory tree = URL tree under `apps/api/src/api/routers/`, mounted at `/api`):
+   - `api/runner/__init__.py`: declare the access group with a Bearer dependency — read the key from the secret/env (`ORCH_API_KEY`), compare with `secrets.compare_digest`, else `401`. Never hardcode it.
+   - `api/runner/jobs/next.py`: `GET /api/jobs/next` — transactional claim from the Postgres `jobs` table (`UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING payload`) → `200` + job JSON or `204`. One GET = one consumption, FIFO by `created_at`.
+   - `api/runner/results.py`: `POST /api/results` — `await request.form()`, validate the `result` field against the contract schema (`docs/contracts/result.schema.json`, copied into the app), store row in `results` (+ screenshot in `result_screenshots` or object storage later) → `201`; invalid → `422`.
+   - DB tables go into the `packages/py/db` package (Alembic models/migrations).
+4. **Secrets:** production `ORCH_API_KEY` in Studio → app → Secrets Manager (names only in code); locally in `.env` (gitignored; only placeholders in `.env.example`).
+5. **Local test:** `mistral dev --no-open --filter server` (starts FastAPI + Postgres via Docker), then from this repo: `python tools/contract_check.py --base-url http://localhost:3000/api --api-key <dev-key>` — must print `CONTRACT CHECK PASSED` (auth-401, poll-204/consuming-get, job-schema, result-2xx). `tools/contract_check.py` is the reusable acceptance harness for staging and production.
+6. **Deploy:** commit + push to `origin` (deploy builds the pushed commit), then `mistral deploy --organization <org-id> --workspace <ws-id> --json`; follow the run to success via the MCP tools (`list_app_deploy_runs`, `get_app_deploy_run`, then `list_apps`/`get_app` for the production URL and module IDs). Runtime logs: `get_app_logs`.
+7. **Acceptance before touching the Pi:** `python tools/contract_check.py --base-url https://<app-url>/api --api-key $ORCH_API_KEY` must be all PASS — this is the must-verify item from the decision record (consuming GET + multipart inside the platform). Only then switch the Pi's three env vars (`PAGE_RUNNER_JOB_ENDPOINT`, `PAGE_RUNNER_RESULT_ENDPOINT`, `PAGE_RUNNER_API_KEY`) and `systemctl restart pagerunner`; verify via health + one smoke job.
+8. **Phase 2 intake:** chat/Slack/e-mail → webhook (`create_webhook`/`create_trigger` MCP tools) or a chat agent step that inserts schema-validated rows into the same `jobs` table.
+
 ## Follow-up order after the cloud queue exists
 
 1. Local orchestrator in repo (bridge, `tools/local_orchestrator.py`) — done, see runbook.

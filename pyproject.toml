@@ -45,7 +45,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 "tools/**" = ["S105"]
 
 [[tool.mypy.overrides]]
-module = ["mock_orchestrator", "local_orchestrator"]
+module = ["mock_orchestrator", "local_orchestrator", "contract_check"]
 ignore_missing_imports = true
 
 [tool.black]
