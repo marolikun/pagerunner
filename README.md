@@ -37,9 +37,9 @@ sudo apt-get install -y xvfb                          # for headful-under-Xvfb
 ```
 
 ```bash
-git clone https://github.com/marolikun/pagerunner.git
+git clone https://github.com/marolikun/pagerunner.git   # private repo: use an SSH deploy key, see docs/runbook.md §1
 cd pagerunner
-python3.12 -m venv .venv
+python3 -m venv .venv          # Python 3.12+ (on Pi OS trixie, system python3 = 3.13 is fine)
 . .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
@@ -57,6 +57,7 @@ mkdir -p data/profile
 cp examples/profile_store.example.json data/profile/values.json
 
 # terminal 3: execute one job
+# (on a headless machine, wrap with `xvfb-run -a` or set PAGE_RUNNER_HEADLESS=true)
 PAGE_RUNNER_PROFILE_DIR="$PWD/data/profile" \
 PAGE_RUNNER_ARTIFACT_DIR="$PWD/artifacts" \
 python -m pagerunner --job-file examples/job_mock_success.json
@@ -83,6 +84,12 @@ Everything is configured via environment variables — see
 | `PAGE_RUNNER_CREDENTIALS_STORE` | `<state_dir>/credentials.enc` | Encrypted local credential store for login jobs (Fernet/AES-GCM; key file `0600`) |
 | `PAGE_RUNNER_ALLOW_LOGIN_JOBS` | `false` | Opt-in for stage C2 login jobs — keep `false` unless needed |
 | `PAGE_RUNNER_ALLOWED_HOSTS` | `*` | Host allowlist for login jobs (`*` = all; e.g. `home.local,192.168.1.10` to restrict) |
+| `PAGE_RUNNER_HEADLESS` | `false` | `true` for headless; default is headful under Xvfb |
+| `PAGE_RUNNER_JOB_TIMEOUT_S` | `300` | Per-job timeout (seconds) |
+| `PAGE_RUNNER_POLL_INTERVAL_S` | `5` | Job poll interval (seconds) |
+| `PAGE_RUNNER_MAX_CONCURRENCY` | `1` | Max parallel jobs (MVP runs 1 at a time) |
+| `PAGE_RUNNER_HEALTH_HOST` | `127.0.0.1` | Loopback only — enforced at startup |
+| `PAGE_RUNNER_HEALTH_PORT` | `8080` | Health endpoint port |
 
 ## Login jobs (stage C2) and credentials
 
@@ -99,11 +106,10 @@ python -m pagerunner credentials delete homeassistant
 Enable login jobs with `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` and restrict targets with
 `PAGE_RUNNER_ALLOWED_HOSTS`. Banking/payment targets are always rejected (stage C1).
 Password fields listed in `auth.mask_selectors` are masked in screenshots.
-| `PAGE_RUNNER_HEADLESS` | `false` | `true` for headless; default is headful under Xvfb |
-| `PAGE_RUNNER_JOB_TIMEOUT_S` | `300` | Per-job timeout (seconds) |
-| `PAGE_RUNNER_POLL_INTERVAL_S` | `5` | Job poll interval (seconds) |
-| `PAGE_RUNNER_HEALTH_HOST` | `127.0.0.1` | Loopback only — enforced at startup |
-| `PAGE_RUNNER_HEALTH_PORT` | `8080` | Health endpoint port |
+
+Each variable may appear only once in the env file — systemd's `EnvironmentFile` takes the
+last entry on duplicates, so edit lines in place instead of appending (see
+[`docs/runbook.md`](docs/runbook.md) §2).
 
 ## Running as a systemd service
 
