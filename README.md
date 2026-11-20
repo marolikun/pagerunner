@@ -187,6 +187,7 @@ sudo systemctl restart pagerunner
 
 - [docs/product.md](docs/product.md) — confirmed purpose, use cases, non-goals, autonomy stages
 - [docs/backlog.md](docs/backlog.md) — prioritized backlog (PO discussion basis)
+- [docs/roadmap.md](docs/roadmap.md) — business-readable roadmap (plain language)
 - [docs/architecture.md](docs/architecture.md) — components, job/result contracts, autonomy stages, error taxonomy, security model
 - [docs/runbook.md](docs/runbook.md) — step-by-step setup and verification on the Raspberry Pi (incl. `ss -tlnp` check and acceptance criteria)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules
