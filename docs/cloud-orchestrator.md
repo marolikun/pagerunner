@@ -36,6 +36,32 @@ Decision criteria: unattended 24/7 operation without separate ops effort, phase-
 connector integration, and clean multipart support (the only suspected stumbling block
 of option A).
 
+## Decision record — 2026-11-21, decider: operator (Markus)
+
+**Chosen: Option A — Mistral Workflow/App (AI Studio).**
+
+Rationale: no own server/ops effort, scheduler built in, and phase-2 intake channels
+(chat / Slack / e-mail → job JSON) come via native Mistral connectors. Single vendor
+(Mistral) for dispatcher + intake.
+
+Binding conditions before the Pi is switched over:
+
+1. The frozen contract ([orchestrator-api.md](orchestrator-api.md)) is unchanged and is
+   the **acceptance test**: `GET {base}/jobs/next` must be consuming (one GET = one job,
+   FIFO order) and `POST {base}/results` must accept `multipart/form-data` (`result` JSON
+   + optional `screenshot` PNG) and answer `2xx`.
+2. The known open risk of option A — persistent FIFO queue semantics and multipart
+   handling inside the Workflow model — becomes a **must-verify item**: run
+   `tests/test_orchestrator_contract.py` against a staging endpoint of the Workflow, using
+   `docs/contracts/*.schema.json` and `tools/mock_orchestrator.py` as the reference.
+3. If that verification fails, fall back to **Option B** (recommended: Cloudflare
+   Workers + D1, free tier covers our volume; classic alternative: Hetzner CX23
+   ~€5.49/mo). The frozen contract makes the switch a 3-env-var change on the Pi.
+4. Pi switch procedure (unchanged): set `PAGE_RUNNER_JOB_ENDPOINT`,
+   `PAGE_RUNNER_RESULT_ENDPOINT`, `PAGE_RUNNER_API_KEY` to the https URLs,
+   `systemctl restart pagerunner`, then verify via health (`jobs_processed`,
+   `outbox_pending`, `last_poll`) and one smoke job end-to-end.
+
 ## Follow-up order after the cloud queue exists
 
 1. Local orchestrator in repo (bridge, `tools/local_orchestrator.py`) — done, see runbook.

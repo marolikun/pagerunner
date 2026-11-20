@@ -26,7 +26,7 @@ ausgehende Verbindungen); Zugangsdaten liegen verschlüsselt nur auf dem Pi.
 | # | Thema | Warum (Nutzen) | Wann |
 | --- | --- | --- | --- |
 | 1 | **Pi in Betrieb genommen** ✅ (installiert, lauffähig) | Läuft bereits; Abnahmetests nach Runbook werden noch einzeln bestätigt | erledigt |
-| 2 | **Anbindung an die Mistral-Cloud** (Job-Queue-Endpunkt) | Erst dann kommen Aufträge aus Chat/E-Mail/Slack automatisch auf den Pi. Vertrag + Mock + Test sind fertig im Repo; die Cloud-Seite implementiert die zwei Endpunkte | als Nächstes |
+| 2 | **Anbindung an die Mistral-Cloud** (Job-Queue) | Erst dann kommen Aufträge aus Chat/E-Mail/Slack automatisch auf den Pi. **Entschieden: Option A (Mistral Workflow/App)** — kein eigener Server, Konnektoren inklusive; Abnahme: Vertrag via Contract-Test gegen Staging-Endpunkt (Fallback B: Cloudflare Workers+D1 gratis / Hetzner ~5,49 €/Monat) | als Nächstes |
 | 3 | **Watchdog: hartes Zeitlimit pro Job** | Ein hängender Job blockiert den Pi nie dauerhaft | nächster Sprint |
 | 3 | **Weitere Formularfelder** (Auswahllisten, Radio, Datum) | Deckt die gängigsten echten Formulare ab | nächster Sprint |
 | 4 | **Eigene Job-Typen** (Monitoring „hat sich was geändert?", Petitionen mit mehreren Schritten) | Der Assistent wird allgemein useful statt nur eine Form | danach |
