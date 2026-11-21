@@ -109,3 +109,24 @@ def test_wrong_token_gets_401(tmp_path: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_custom_header_key_accepted_without_authorization(tmp_path: Path) -> None:
+    """Behind the Mistral Apps gateway, Authorization is stripped; X-PageRunner-Key must work."""
+    server, settings, port = _start(tmp_path, token="tok")
+    try:
+        response = httpx.get(
+            f"http://127.0.0.1:{port}/jobs/next",
+            headers={"X-PageRunner-Key": "tok"},
+            timeout=10.0,
+        )
+        assert response.status_code == 204
+        bad = httpx.get(
+            f"http://127.0.0.1:{port}/jobs/next",
+            headers={"X-PageRunner-Key": "nope"},
+            timeout=10.0,
+        )
+        assert bad.status_code == 401
+    finally:
+        server.shutdown()
+        server.server_close()

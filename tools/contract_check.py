@@ -63,7 +63,12 @@ def run_checks(
     """
     failures: list[str] = []
     base = base_url.rstrip("/")
-    headers = {"Authorization": f"Bearer {api_key}"}
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        # The Mistral Apps gateway strips Authorization before proxying to the module
+        # but forwards custom X-* headers, so the contract key also travels here.
+        "X-PageRunner-Key": api_key,
+    }
     if gateway_key:
         headers["X-Api-Key"] = gateway_key
 

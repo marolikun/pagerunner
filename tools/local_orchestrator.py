@@ -118,9 +118,14 @@ def make_handler(state: OrchestratorState) -> type[BaseHTTPRequestHandler]:
             self.wfile.write(body)
 
         def _authorized(self) -> bool:
+            # Accept the contract key as Bearer (direct calls) or as X-PageRunner-Key
+            # (behind the Mistral Apps gateway, which strips Authorization).
             expected = f"Bearer {state.token}"
             got = self.headers.get("Authorization", "")
-            if state.token and secrets.compare_digest(expected, got):
+            custom = self.headers.get("X-PageRunner-Key", "")
+            if state.token and (
+                secrets.compare_digest(expected, got) or secrets.compare_digest(state.token, custom)
+            ):
                 return True
             self._respond(HTTPStatus.UNAUTHORIZED, b'{"error":"unauthorized"}')
             return False
