@@ -1,0 +1,82 @@
+diff --git a/apps/api/src/api/routers/api/runner/__init__.py b/apps/api/src/api/routers/api/runner/__init__.py
+index 26f8b95..ff53e35 100644
+--- a/apps/api/src/api/routers/api/runner/__init__.py
++++ b/apps/api/src/api/routers/api/runner/__init__.py
+@@ -5,65 +5,31 @@ Contract (marolikun/pagerunner docs/orchestrator-api.md), mounted under /api:
+   POST /api/jobs        -> 201 enqueue (phase-1 intake; phase 2 adds chat/Slack webhooks)
+   POST /api/results     -> 201 multipart result + optional screenshot
+ 
+-Auth: ``Authorization: Bearer $ORCH_API_KEY`` on every route in this group,
+-compared constant-time. The key never appears in logs.
++Auth: the contract key. The runner sends it as ``Authorization: Bearer $PAGE_RUNNER_API_KEY``
++and additionally as ``X-PageRunner-Key``, because the Mistral Apps gateway strips
++``Authorization``/``X-Api-Key`` before proxying to the module (verified 2026-11-21 via a
++header dump at the module) while forwarding custom ``X-*`` headers. Either header is
++accepted; comparison is constant-time. The key never appears in logs.
+ """
+ 
+-import hashlib
+-import json
+-import logging
+-import os
+ import secrets
+-import urllib.request
+ 
+ from env.orchestrator import env as orchestrator_env
+ from fastapi import Depends, HTTPException, Request, params
+ 
+ segment = ""
+ 
+-logger = logging.getLogger(__name__)
+-
+-
+-def _workspace_id() -> str:
+-    """Workspace the app's MISTRAL_API_KEY belongs to (id is not secret). Diagnostic only."""
+-    mk = os.environ.get("MISTRAL_API_KEY") or ""
+-    if not mk:
+-        return "no-key"
+-    try:
+-        req = urllib.request.Request(
+-            "https://api.mistral.ai/v1/users/me", headers={"Authorization": "Bearer " + mk}
+-        )
+-        with urllib.request.urlopen(req, timeout=10) as resp:
+-            me = json.loads(resp.read().decode())
+-        ws = me.get("workspace") or (me.get("workspaces") or [{}])[0]
+-        return str(ws.get("id"))
+-    except Exception:  # noqa: BLE001 - diagnostic must never break startup
+-        return "lookup-failed"
+-
+-
+-# Startup diagnostic: presence/length/workspace only, never the key values themselves.
+-_key = orchestrator_env.orch_api_key
+-_mistral_key = os.environ.get("MISTRAL_API_KEY") or ""
+-logger.info(
+-    "runner auth: orch_api_key=%s mistral_secrets_enabled=%r mistral_api_key=%s workspace=%s",
+-    f"set(len={len(_key)},sha256={hashlib.sha256(_key.encode()).hexdigest()[:16]})" if _key else "UNSET",
+-    os.environ.get("MISTRAL_SECRETS_ENABLED"),
+-    f"set(len={len(_mistral_key)})" if _mistral_key else "UNSET",
+-    _workspace_id(),
+-)
++RUNNER_KEY_HEADER = "x-pagerunner-key"
+ 
+ 
+ def require_runner_key(request: Request) -> None:
+     key = orchestrator_env.orch_api_key
+-    got = request.headers.get("Authorization", "")
+-    expected = f"Bearer {key}" if key else ""
+-    # Diagnostic: which header names reach the module (names only, never values).
+-    logger.info(
+-        "runner auth req: headers=%s auth_len=%d",
+-        sorted(request.headers.keys()),
+-        len(got),
+-    )
+-    if not key or not secrets.compare_digest(expected, got):
++    if not key:
++        raise HTTPException(status_code=401, detail="unauthorized")
++    bearer = request.headers.get("Authorization", "")
++    custom = request.headers.get(RUNNER_KEY_HEADER, "")
++    ok = secrets.compare_digest(f"Bearer {key}", bearer) or secrets.compare_digest(key, custom)
++    if not ok:
+         raise HTTPException(status_code=401, detail="unauthorized")
+ 
+ 
