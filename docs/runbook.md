@@ -133,6 +133,36 @@ sudo journalctl -u pagerunner -f
 Jobs arrive outbound-only every `PAGE_RUNNER_POLL_INTERVAL_S` (default 5 s); results
 (incl. screenshots) are POSTed to `/results` and retried from the outbox on failure.
 
+### Production wiring (Mistral App `pagerunner-orchestrator`, deployed 2026-11-21)
+
+- App (Studio): id `01a1fb6b-9a5d-7512-967e-30a2dcb4a048`, env `production`
+- Live URL: `https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run`
+- App secrets (Studio → app → Secrets tab, module `api`): `MISTRAL_API_KEY` (workspace API
+  key, gateway `X-Api-Key`) and `ORCH_API_KEY` (contract Bearer key)
+
+On the Pi, `/etc/pagerunner/env` — **replace the lines, never append duplicates**:
+
+```bash
+PAGE_RUNNER_JOB_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/jobs/next
+PAGE_RUNNER_RESULT_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/results
+PAGE_RUNNER_API_KEY=<ORCH_API_KEY>
+PAGE_RUNNER_GATEWAY_API_KEY=<MISTRAL_API_KEY>
+```
+
+Gate before switching the Pi (run on the Pi; keys stay local):
+
+```bash
+cd /opt/pagerunner && git pull
+.venv/bin/python tools/contract_check.py \
+  --base-url https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api \
+  --api-key <ORCH_API_KEY> --gateway-key <MISTRAL_API_KEY>
+# must print: CONTRACT CHECK PASSED
+```
+
+Then: `sudo systemctl restart pagerunner`, verify
+`curl -s http://127.0.0.1:8080/health | jq '{jobs_processed, outbox_pending, last_poll}'`,
+watch `sudo journalctl -u pagerunner -f`, run one smoke job end-to-end.
+
 ## 8. Local orchestrator (bridge until the cloud queue exists)
 
 `tools/local_orchestrator.py` implements the same frozen contract locally, loopback-only

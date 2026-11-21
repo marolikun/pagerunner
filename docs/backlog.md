@@ -20,7 +20,7 @@ milestone, P2 = later, P3 = idea/parked.
 
 | ID | Priority | Item | Status | Notes |
 | --- | --- | --- | --- | --- |
-| B-28 | P0 | **Orchestrator-Queue (Mistral-Cloud)** — top of the list: cloud-side endpoints per `docs/orchestrator-api.md` (chat/e-mail/Slack → job JSON in queue); Pi side only wires env vars. Repo delivers: contract + JSON schemas (`docs/contracts/`) + reference mock (`tools/mock_orchestrator.py`) + contract test | next | **decision 2026-11-21: Option A (Mistral Workflow/App)**, decision record in `docs/cloud-orchestrator.md`; acceptance = contract tests green against the staging endpoint; fallback Option B (Cloudflare Workers+D1 / Hetzner CX23) |
+| B-28 | P0 | **Orchestrator-Queue (Mistral-Cloud)** — top of the list: cloud-side endpoints per `docs/orchestrator-api.md` (chat/e-mail/Slack → job JSON in queue); Pi side only wires env vars. Repo delivers: contract + JSON schemas (`docs/contracts/`) + reference mock (`tools/mock_orchestrator.py`) + contract test | next | **Option A decided; app `pagerunner-orchestrator` DEPLOYED to production 2026-11-21** (run succeeded, migration applied, healthy). Remaining: set app secrets (MISTRAL_API_KEY + ORCH_API_KEY) in Studio, module restart, contract gate on the Pi, then Pi env switch (runbook §7) |
 | B-12 | P1 | Hard per-job watchdog timeout (process-level kill of a hanging browser, beyond Playwright timeouts) | planned | protects against stuck pages |
 
 ## Later milestones
