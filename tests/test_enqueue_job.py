@@ -134,7 +134,13 @@ def test_enqueue_posts_to_base_jobs_with_all_headers(tmp_path: Path) -> None:
         assert request["headers"]["authorization"] == f"Bearer {SECRET}"
         assert request["headers"]["x-pagerunner-key"] == SECRET
         assert request["headers"]["x-api-key"] == GATEWAY
-        assert json.loads(request["body"])["job_id"] == "enq-1"
+        # intake envelope: full job inside "payload", not spread over the top level
+        body = json.loads(request["body"])
+        assert body["job_id"] == "enq-1"
+        assert body["type"] == "form_submit"
+        assert body["url"] == "http://127.0.0.1:8765/index.html"
+        assert body["payload"]["job_id"] == "enq-1"
+        assert body["payload"]["fields"] == [{"selector": "#name", "value_ref": "name"}]
     finally:
         server.shutdown()
         server.server_close()
@@ -187,3 +193,28 @@ def test_main_invalid_job_file_returns_2(tmp_path: Path) -> None:
     bad.write_text('{"no_job_id": true}', encoding="utf-8")
     env_file = _env_file(tmp_path, "http://x")
     assert main(["--job", str(bad), "--env-file", str(env_file)]) == 2
+
+
+def test_main_job_id_override_lands_in_payload(tmp_path: Path) -> None:
+    recorder = _Recorder()
+    server = recorder.make_server()
+    try:
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        env_file = _env_file(tmp_path, base)
+        code = main(
+            [
+                "--job",
+                str(_job_file(tmp_path, job_id="old-id")),
+                "--job-id",
+                "retry-0002",
+                "--env-file",
+                str(env_file),
+            ]
+        )
+        assert code == 0
+        body = json.loads(recorder.requests[0]["body"])
+        assert body["job_id"] == "retry-0002"
+        assert body["payload"]["job_id"] == "retry-0002"
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -95,12 +95,22 @@ def load_job(path: str | Path) -> dict[str, Any]:
 def enqueue(
     base_url: str, job: dict[str, Any], api_key: str, gateway_key: str | None = None
 ) -> tuple[int, str]:
-    """POST the job to ``{base}/jobs``; return (status_code, response_body)."""
+    """POST the job to ``{base}/jobs``; return (status_code, response_body).
+
+    The orchestrator's intake envelope is ``{"job_id", "type", "url", "payload": <job>}``
+    — the full job goes into ``payload``; top-level extra fields would be dropped.
+    """
+    envelope = {
+        "job_id": str(job["job_id"]),
+        "type": str(job.get("type", "form_submit")),
+        "url": str(job["url"]),
+        "payload": job,
+    }
     with httpx.Client(timeout=30.0) as client:
         response = client.post(
             f"{base_url.rstrip('/')}/jobs",
             headers=auth_headers(api_key, gateway_key),
-            json=job,
+            json=envelope,
         )
     return response.status_code, response.text
 
@@ -108,6 +118,12 @@ def enqueue(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--job", required=True, help="path to a job JSON file")
+    parser.add_argument(
+        "--job-id",
+        default=None,
+        help="override job_id (use a fresh id for retries: the runner dedupes terminal "
+        "results by job_id, so a re-sent job_id is skipped as already done)",
+    )
     parser.add_argument(
         "--env-file",
         default=DEFAULT_ENV_FILE,
@@ -141,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: invalid job file {args.job}: {exc}", file=sys.stderr)
         return 2
+    if args.job_id:
+        job["job_id"] = args.job_id
 
     base_url = args.base_url
     if not base_url:
