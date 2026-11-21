@@ -167,10 +167,30 @@ sudo bash /opt/pagerunner/tools/pi-cloud-switch.sh
 bash /opt/pagerunner/tools/pi-cloud-switch.sh --dry-run
 ```
 
-Prerequisites: run `mistral login --api-key -` **once** as your normal user on the Pi
-(stores the workspace key under `~/.mistral`), and set the app secrets
-(`MISTRAL_API_KEY`, `ORCH_API_KEY`) in Studio → app → Secrets. Alternatively export
-`MISTRAL_API_KEY` / `ORCH_API_KEY` in the environment when calling the script.
+Prerequisites (once, as your normal user on the Pi):
+
+```bash
+# mistral CLI install -> binary lands in ~/.mistral/bin/mistral (Linux arm64 supported).
+# If it is already installed but "command not found": that dir is just missing from PATH
+# in this shell — new terminals get it via the profile the installer edits:
+curl -fsSL https://mistral.ai/cli/install.sh | bash
+export PATH="$HOME/.mistral/bin:$PATH"      # only needed in the current shell
+mistral --version
+
+# store the workspace API key ONCE (reads it from a prompt, not from argv/history;
+# config dir: $MISTRAL_CONFIG_DIR or ~/.config/mistral — the switch script scans
+# exactly these dirs for an api_key field in *.json):
+mistral login --api-key -
+mistral whoami                              # sanity check
+```
+
+And set the app secrets (`MISTRAL_API_KEY`, `ORCH_API_KEY`) in Studio → app → Secrets.
+The script then fetches `ORCH_API_KEY` from the workspace Secrets Manager itself.
+Alternatives if the CLI is not wanted: export `MISTRAL_API_KEY` / `ORCH_API_KEY` in the
+environment when calling the script, or drop a file like
+`~/.config/mistral/config.json` containing `{"api_key": "mstrl_..."}` (mode 0600).
+Never paste a key as a command argument — it lands in shell history; rotate any key
+that was pasted in plain text (Studio → API keys → revoke).
 
 Smoke job after the switch (key read from the env file, never echoed):
 
