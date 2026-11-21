@@ -218,11 +218,21 @@ environment when calling the script, or drop a file like
 Never paste a key as a command argument — it lands in shell history; rotate any key
 that was pasted in plain text (Studio → API keys → revoke).
 
-Smoke job after the switch (key read from the env file, never echoed):
+Smoke job after the switch — one command, keys read from `/etc/pagerunner/env` by the
+tool itself (never typed, never echoed, never in history). It sends the contract key as
+`Authorization: Bearer` **and** `X-PageRunner-Key` (the Apps gateway strips Authorization)
+plus `X-Api-Key` for the gateway:
 
 ```bash
-sudo sh -c 'set -a; . /etc/pagerunner/env; set +a; curl -sS -X POST "${PAGE_RUNNER_JOB_ENDPOINT%/jobs/next}/jobs" -H "Authorization: Bearer $PAGE_RUNNER_API_KEY" -H "X-Api-Key: $PAGE_RUNNER_GATEWAY_API_KEY" -H "Content-Type: application/json" -d @/opt/pagerunner/examples/job_mock_success.json'
+# mocksite on the Pi so the job's loopback URL resolves (only needed for the mock job):
+nohup python3 -m http.server 8765 --bind 127.0.0.1 --directory /opt/pagerunner/mocksite >/tmp/mocksite.log 2>&1 &
+
+sudo /opt/pagerunner/.venv/bin/python /opt/pagerunner/tools/enqueue_job.py --job /opt/pagerunner/examples/job_mock_success.json
+# -> POST .../api/jobs  job_id=mock-success-0001  ->  201
+
+sleep 10
 sudo journalctl -u pagerunner -n 30 --no-pager   # job consumed, result POSTed
+curl -s http://127.0.0.1:8080/health | jq '{jobs_processed, outbox_pending, last_poll}'
 ```
 
 ### Manual switch (fallback, only if the script cannot run)
