@@ -137,8 +137,15 @@ Jobs arrive outbound-only every `PAGE_RUNNER_POLL_INTERVAL_S` (default 5 s); res
 
 - App (Studio): id `01a1fb6b-9a5d-7512-967e-30a2dcb4a048`, env `production`
 - Live URL: `https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run`
-- App secrets (Studio → app → Secrets tab, module `api`): `MISTRAL_API_KEY` (workspace API
-  key, gateway `X-Api-Key`) and `ORCH_API_KEY` (contract Bearer key)
+- **Studio checklist for module `api`** (verified 2026-11-21 — without these the app 401s
+  every request, because `orch_api_key` is resolved from the workspace secret at boot):
+  1. Workspace → Secrets Manager: secret `ORCH_API_KEY` must exist (holds the random Bearer
+     value; verified present). This is the single source of truth for the contract key.
+  2. App → module `api` → **Secrets tab**: set **only** `MISTRAL_API_KEY` = a workspace API
+     key with secrets read access (gateway `X-Api-Key`). **Do not set `ORCH_API_KEY` here** —
+     a plain value would override the workspace-secret resolution and break the Bearer auth.
+  3. App → module `api` → **Environment**: `MISTRAL_SECRETS_ENABLED=true`.
+  4. **Restart the module** after changing secrets/env (no auto-restart).
 
 On the Pi, `/etc/pagerunner/env` — **replace the lines, never append duplicates**:
 
