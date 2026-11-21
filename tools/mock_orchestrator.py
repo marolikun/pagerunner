@@ -39,7 +39,11 @@ class OrchestratorState:
 
 
 def _authorized(handler: BaseHTTPRequestHandler, state: OrchestratorState) -> bool:
-    return handler.headers.get("Authorization") == f"Bearer {state.api_key}"
+    bearer = handler.headers.get("Authorization", "")
+    custom = handler.headers.get("X-PageRunner-Key", "")
+    # Bearer for direct calls; X-PageRunner-Key behind the Mistral Apps gateway
+    # (it strips Authorization before proxying to the module).
+    return bearer == f"Bearer {state.api_key}" or custom == state.api_key
 
 
 def make_handler(state: OrchestratorState) -> type[BaseHTTPRequestHandler]:
