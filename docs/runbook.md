@@ -177,11 +177,24 @@ curl -fsSL https://mistral.ai/cli/install.sh | bash
 export PATH="$HOME/.mistral/bin:$PATH"      # only needed in the current shell
 mistral --version
 
-# store the workspace API key ONCE (reads it from a prompt, not from argv/history;
-# config dir: $MISTRAL_CONFIG_DIR or ~/.config/mistral — the switch script scans
-# exactly these dirs for an api_key field in *.json):
-mistral login --api-key -
+# store the workspace API key ONCE. On a headless Pi there is no OS keychain, so
+# --insecure-storage is required to persist the sign-in as a file. The key is piped
+# via stdin (never as argv/history). If the SSH app does not send a newline after a
+# paste, press Enter explicitly. Config dir: $MISTRAL_CONFIG_DIR or ~/.config/mistral —
+# the switch script scans exactly these dirs for an api_key field in *.json:
+printf 'API-Key: '
+read -rs MISTRAL_KEY
+printf '\n'
+printf '%s\n' "$MISTRAL_KEY" | mistral login --api-key - --insecure-storage
+unset MISTRAL_KEY
 mistral whoami                              # sanity check
+
+# fallback if the CLI login misbehaves: write the config file directly — the switch
+# script only needs an api_key field in a *.json under ~/.config/mistral:
+#   install -d -m700 ~/.config/mistral
+#   printf 'API-Key: '; read -rs MISTRAL_KEY; printf '\n'
+#   printf '{"api_key":"%s"}\n' "$MISTRAL_KEY" > ~/.config/mistral/config.json
+#   chmod 600 ~/.config/mistral/config.json; unset MISTRAL_KEY
 ```
 
 And set the app secrets (`MISTRAL_API_KEY`, `ORCH_API_KEY`) in Studio → app → Secrets.
