@@ -149,19 +149,26 @@ PAGE_RUNNER_API_KEY=<ORCH_API_KEY>
 PAGE_RUNNER_GATEWAY_API_KEY=<MISTRAL_API_KEY>
 ```
 
-Gate before switching the Pi (run on the Pi; keys stay local):
+One-shot switch on the Pi (keys only ever entered via `sudoedit`, never in shell
+history; the gate reads them from the env file inside a sudo subshell):
 
 ```bash
-cd /opt/pagerunner && git pull
-.venv/bin/python tools/contract_check.py \
-  --base-url https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api \
-  --api-key <ORCH_API_KEY> --gateway-key <MISTRAL_API_KEY>
-# must print: CONTRACT CHECK PASSED
-```
+# 1) env setzen (4 Zeilen ersetzen, nicht anhängen), speichern mit Ctrl+O/Enter, Ctrl+X:
+sudoedit /etc/pagerunner/env
+#    PAGE_RUNNER_JOB_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/jobs/next
+#    PAGE_RUNNER_RESULT_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/results
+#    PAGE_RUNNER_API_KEY=<ORCH_API_KEY>
+#    PAGE_RUNNER_GATEWAY_API_KEY=<MISTRAL_API_KEY>
 
-Then: `sudo systemctl restart pagerunner`, verify
-`curl -s http://127.0.0.1:8080/health | jq '{jobs_processed, outbox_pending, last_poll}'`,
-watch `sudo journalctl -u pagerunner -f`, run one smoke job end-to-end.
+# 2) repo aktualisieren + Gate gegen die Live-URL (muss CONTRACT CHECK PASSED liefern):
+cd /opt/pagerunner && git pull
+sudo sh -c 'set -a; . /etc/pagerunner/env; cd /opt/pagerunner && .venv/bin/python tools/contract_check.py --base-url https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api --api-key "$PAGE_RUNNER_API_KEY" --gateway-key "$PAGE_RUNNER_GATEWAY_API_KEY"'
+
+# 3) nur bei PASSED: Dienst neu starten + Health:
+sudo systemctl restart pagerunner
+curl -s http://127.0.0.1:8080/health | jq '{jobs_processed, outbox_pending, last_poll}'
+sudo journalctl -u pagerunner -n 20 --no-pager
+```
 
 ## 8. Local orchestrator (bridge until the cloud queue exists)
 
