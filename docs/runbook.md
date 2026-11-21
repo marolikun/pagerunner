@@ -144,8 +144,14 @@ Jobs arrive outbound-only every `PAGE_RUNNER_POLL_INTERVAL_S` (default 5 s); res
   2. App → module `api` → **Secrets tab**: set **only** `MISTRAL_API_KEY` = a workspace API
      key with secrets read access (gateway `X-Api-Key`). **Do not set `ORCH_API_KEY` here** —
      a plain value would override the workspace-secret resolution and break the Bearer auth.
-  3. App → module `api` → **Environment**: `MISTRAL_SECRETS_ENABLED=true`.
-  4. **Restart the module** after changing secrets/env (no auto-restart).
+  3. App → module `api` → **Secrets-Tab** (bzw. separater **„Environment“/„Env vars“-Tab** des
+     Moduls, falls vorhanden): zusätzlich `MISTRAL_SECRETS_ENABLED` = `true` eintragen.
+     **Achtung:** Capability-Defaults werden in production NICHT automatisch injiziert —
+     verifiziert: `env_var_names` des Moduls enthielt vor dem Setzen nur
+     `DB_TYPE, MISTRAL_API_KEY, POSTGRES_*`, also ohne `MISTRAL_SECRETS_ENABLED`.
+  4. **Modul neu starten** nach Änderung von Secrets/Env (kein Auto-Restart) — im Console
+     App-Seite → Modul `api` → „Restart“/„Redeploy“ (production), oder per MCP
+     `redeploy_app_module`.
 
 On the Pi, `/etc/pagerunner/env` — **replace the lines, never append duplicates**:
 
