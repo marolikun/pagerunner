@@ -35,6 +35,7 @@ class Settings:
     job_endpoint: str | None = None
     result_endpoint: str | None = None
     api_key: str | None = None
+    gateway_api_key: str | None = None
     profile_dir: Path = field(default_factory=_default_profile_dir)
     artifact_dir: Path = field(default_factory=_default_artifact_dir)
     outbox_dir: Path = field(default_factory=_default_outbox_dir)
@@ -85,6 +86,7 @@ def load_settings(
         job_endpoint=get("PAGE_RUNNER_JOB_ENDPOINT", "") or None,
         result_endpoint=get("PAGE_RUNNER_RESULT_ENDPOINT", "") or None,
         api_key=get("PAGE_RUNNER_API_KEY", "") or None,
+        gateway_api_key=get("PAGE_RUNNER_GATEWAY_API_KEY", "") or None,
         profile_dir=Path(get("PAGE_RUNNER_PROFILE_DIR", str(_default_profile_dir()))).expanduser(),
         artifact_dir=Path(
             get("PAGE_RUNNER_ARTIFACT_DIR", str(_default_artifact_dir()))

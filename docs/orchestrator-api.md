@@ -11,9 +11,13 @@ Reference implementation for local/CI testing: `tools/mock_orchestrator.py`.
 
 ## Authentication
 
-Every request carries `Authorization: Bearer $PAGE_RUNNER_API_KEY`.
+Every request carries `Authorization: Bearer $PAGE_RUNNER_API_KEY` (the contract key).
+When the orchestrator is a **Mistral App**, the platform gateway additionally requires a
+Mistral workspace API key as `X-Api-Key` (machine-to-machine caller auth) — the runner
+sends it as `PAGE_RUNNER_GATEWAY_API_KEY`. Local bridges/mocks check only the Bearer key
+and ignore `X-Api-Key`.
 `401`/`403` mean a configuration error on one of the two sides (the runner surfaces
-them as `network_error` with backoff — check the key and endpoint host).
+them as `network_error` with backoff — check the keys and endpoint host).
 
 ## `GET {base}/jobs/next` — fetch next job
 

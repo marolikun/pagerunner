@@ -39,11 +39,15 @@ PNG_1PX = base64.b64decode(
 )
 
 
-def run_checks(base_url: str, api_key: str, wait_seconds: float = 30.0) -> list[str]:
+def run_checks(
+    base_url: str, api_key: str, wait_seconds: float = 30.0, gateway_key: str | None = None
+) -> list[str]:
     """Return failure descriptions; an empty list means the contract checks all passed."""
     failures: list[str] = []
     base = base_url.rstrip("/")
     headers = {"Authorization": f"Bearer {api_key}"}
+    if gateway_key:
+        headers["X-Api-Key"] = gateway_key
 
     def check(label: str, ok: bool, detail: str = "") -> None:
         if not ok:
@@ -123,9 +127,14 @@ def main(argv: list[str] | None = None) -> int:
         "--base-url", required=True, help="e.g. http://127.0.0.1:8090 or https://<app>/api"
     )
     parser.add_argument("--api-key", required=True, help="the PAGE_RUNNER_API_KEY value")
+    parser.add_argument(
+        "--gateway-key",
+        default=None,
+        help="PAGE_RUNNER_GATEWAY_API_KEY (X-Api-Key) for Mistral Apps",
+    )
     parser.add_argument("--wait-seconds", type=float, default=30.0)
     args = parser.parse_args(argv)
-    failures = run_checks(args.base_url, args.api_key, args.wait_seconds)
+    failures = run_checks(args.base_url, args.api_key, args.wait_seconds, args.gateway_key)
     if failures:
         print("CONTRACT CHECK FAILED:")
         for failure in failures:

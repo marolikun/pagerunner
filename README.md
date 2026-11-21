@@ -75,7 +75,8 @@ Everything is configured via environment variables — see
 | --- | --- | --- |
 | `PAGE_RUNNER_JOB_ENDPOINT` | — | URL polled for the next job (outbound GET) |
 | `PAGE_RUNNER_RESULT_ENDPOINT` | — | URL results (JSON + screenshot) are posted to |
-| `PAGE_RUNNER_API_KEY` | — | Bearer token for both endpoints (secret) |
+| `PAGE_RUNNER_API_KEY` | — | Bearer token for both endpoints (contract auth, secret) |
+| `PAGE_RUNNER_GATEWAY_API_KEY` | — | Mistral workspace API key sent as `X-Api-Key` — only needed when the orchestrator is a Mistral App (platform gateway auth); local bridges ignore it |
 | `PAGE_RUNNER_PROFILE_DIR` | `~/.local/share/pagerunner/profile` | Persistent Chromium profile + `values.json` (mode `0700`) |
 | `PAGE_RUNNER_ARTIFACT_DIR` | `~/.local/share/pagerunner/artifacts` | Screenshots / evidence |
 | `PAGE_RUNNER_OUTBOX_DIR` | `~/.local/share/pagerunner/outbox` | Local spool: results that could not be reported are stored here and retried automatically |
