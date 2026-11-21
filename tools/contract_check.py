@@ -134,6 +134,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--wait-seconds", type=float, default=30.0)
     args = parser.parse_args(argv)
+    if not args.api_key.strip():
+        parser.error("--api-key is empty (check the shell variable, e.g. via 'echo ${#VAR}')")
     failures = run_checks(args.base_url, args.api_key, args.wait_seconds, args.gateway_key)
     if failures:
         print("CONTRACT CHECK FAILED:")
