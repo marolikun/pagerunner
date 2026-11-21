@@ -149,20 +149,53 @@ PAGE_RUNNER_API_KEY=<ORCH_API_KEY>
 PAGE_RUNNER_GATEWAY_API_KEY=<MISTRAL_API_KEY>
 ```
 
-One-shot switch on the Pi (keys only ever entered via `sudoedit`, never in shell
-history; the gate reads them from the env file inside a sudo subshell):
+### One-shot switch on the Pi — ONE command, no key copy-paste (recommended)
+
+`tools/pi-cloud-switch.sh` does everything: `git pull` → resolve both keys automatically
+(`MISTRAL_API_KEY` from the env or the `mistral` CLI config under `~/.mistral`,
+`ORCH_API_KEY` from the Mistral workspace Secrets Manager) → write the 4 `PAGE_RUNNER_*`
+lines into `/etc/pagerunner/env` (atomic, mode 0600, replace not append) → run the
+frozen-contract gate against the live app (`--expect-empty`; keys are passed via the
+environment only, never as argv, never printed) → **only on `CONTRACT CHECK PASSED`**:
+`systemctl restart pagerunner` + health + socket check. Safe to re-run (idempotent).
 
 ```bash
-# 1) env setzen (4 Zeilen ersetzen, nicht anhängen), speichern mit Ctrl+O/Enter, Ctrl+X:
+# als root auf dem Pi — das ist alles:
+sudo bash /opt/pagerunner/tools/pi-cloud-switch.sh
+
+# Vorschau ohne jegliche Änderung (auch ohne root möglich):
+bash /opt/pagerunner/tools/pi-cloud-switch.sh --dry-run
+```
+
+Prerequisites: run `mistral login --api-key -` **once** as your normal user on the Pi
+(stores the workspace key under `~/.mistral`), and set the app secrets
+(`MISTRAL_API_KEY`, `ORCH_API_KEY`) in Studio → app → Secrets. Alternatively export
+`MISTRAL_API_KEY` / `ORCH_API_KEY` in the environment when calling the script.
+
+Smoke job after the switch (key read from the env file, never echoed):
+
+```bash
+sudo sh -c 'set -a; . /etc/pagerunner/env; set +a; curl -sS -X POST "${PAGE_RUNNER_JOB_ENDPOINT%/jobs/next}/jobs" -H "Authorization: Bearer $PAGE_RUNNER_API_KEY" -H "X-Api-Key: $PAGE_RUNNER_GATEWAY_API_KEY" -H "Content-Type: application/json" -d @/opt/pagerunner/examples/job_mock_success.json'
+sudo journalctl -u pagerunner -n 30 --no-pager   # job consumed, result POSTed
+```
+
+### Manual switch (fallback, only if the script cannot run)
+
+Set the 4 lines in `/etc/pagerunner/env` yourself (**replace, never append** — with systemd
+the last duplicate line wins), then gate, then restart:
+
+```bash
+# 1) env setzen (4 Zeilen ersetzen), speichern mit Ctrl+O/Enter, Ctrl+X:
 sudoedit /etc/pagerunner/env
 #    PAGE_RUNNER_JOB_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/jobs/next
 #    PAGE_RUNNER_RESULT_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/results
 #    PAGE_RUNNER_API_KEY=<ORCH_API_KEY>
 #    PAGE_RUNNER_GATEWAY_API_KEY=<MISTRAL_API_KEY>
 
-# 2) repo aktualisieren + Gate gegen die Live-URL (muss CONTRACT CHECK PASSED liefern):
+# 2) repo aktualisieren + Gate gegen die Live-URL (muss CONTRACT CHECK PASSED liefern;
+#    Keys kommen aus dem Env-File, nicht aus der Kommandozeile):
 cd /opt/pagerunner && git pull
-sudo sh -c 'set -a; . /etc/pagerunner/env; cd /opt/pagerunner && .venv/bin/python tools/contract_check.py --base-url https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api --api-key "$PAGE_RUNNER_API_KEY" --gateway-key "$PAGE_RUNNER_GATEWAY_API_KEY"'
+sudo sh -c 'set -a; . /etc/pagerunner/env; set +a; cd /opt/pagerunner && .venv/bin/python tools/contract_check.py --base-url https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api --expect-empty'
 
 # 3) nur bei PASSED: Dienst neu starten + Health:
 sudo systemctl restart pagerunner
