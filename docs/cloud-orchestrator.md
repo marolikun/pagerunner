@@ -87,6 +87,12 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
    - **Environment:** `MISTRAL_SECRETS_ENABLED=true`.
    - Then **restart the module** (secret/env changes do not auto-restart; without a restart
      `orch_api_key` stays unset and every request 401s).
+   - **Known bug, fixed by patch:** the `env` package's workspace-secret reader did not accept
+     the live Secrets API response shapes (values answered as `{"items": [...]}` with prefixed
+     names), so `orch_api_key` silently stayed `None` and every runner request returned 401.
+     Fix: `tools/patches/orchestrator-env-secrets-fix.patch` (applied to
+     `marolikun/pagerunner-orchestrator`, includes regression tests). Deploy an orchestrator
+     commit that includes this patch before switching the Pi.
    - Workspace → Secrets Manager: secret `ORCH_API_KEY` holds the actual random Bearer value
      (verified present, 64 chars). `tools/pi-cloud-switch.sh` on the Pi fetches exactly this
      value via `GET /v1/secrets/values?names=secret:workspace:orch_api_key`, so app and Pi
