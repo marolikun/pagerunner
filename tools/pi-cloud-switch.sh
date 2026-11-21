@@ -8,7 +8,8 @@
 #     sudo bash /opt/pagerunner/tools/pi-cloud-switch.sh
 #
 # What it does (idempotent — safe to re-run):
-#   1. git pull --ff-only in the repo (+ venv reinstall if dependencies changed)
+#   1. git pull --ff-only in the repo as the invoking user, not root (+ venv reinstall
+#      if dependencies changed)
 #   2. resolve MISTRAL_API_KEY: env MISTRAL_API_KEY, else the mistral CLI config of the
 #      invoking user (~/.mistral or ~/.config/mistral, *.json with an api_key field)
 #   3. resolve ORCH_API_KEY: env ORCH_API_KEY, else fetched from the Mistral workspace
@@ -68,13 +69,28 @@ log "envfile: $ENV_FILE"
 [ "$DRY_RUN" -eq 1 ] && log "DRY RUN — no writes, no restart"
 
 # --- 1) pull latest code --------------------------------------------------
+# Pull as the repo owner ($SUDO_USER), not as root: root has no git credentials or
+# known_hosts for the remote, so the pull would fail. If the pull still fails but the
+# tree is clean and HEAD == upstream (operator already pulled manually), continue.
 if [ "$DRY_RUN" -eq 0 ]; then
-  ORIG_HEAD_CMD=(git -c "safe.directory=$REPO_DIR" -C "$REPO_DIR")
-  ORIG="$("${ORIG_HEAD_CMD[@]}" rev-parse HEAD 2>/dev/null || echo none)"
-  "${ORIG_HEAD_CMD[@]}" pull --ff-only >/dev/null \
-    || die "git pull --ff-only failed in $REPO_DIR — resolve manually first"
+  if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    GIT_AS_OWNER=(sudo -u "$SUDO_USER" git -C "$REPO_DIR")
+  else
+    GIT_AS_OWNER=(git -c "safe.directory=$REPO_DIR" -C "$REPO_DIR")
+  fi
+  ORIG="$("${GIT_AS_OWNER[@]}" rev-parse HEAD 2>/dev/null || echo none)"
+  if ! "${GIT_AS_OWNER[@]}" pull --ff-only >/dev/null 2>&1; then
+    HEAD_NOW="$("${GIT_AS_OWNER[@]}" rev-parse HEAD 2>/dev/null || echo none)"
+    UPSTREAM="$("${GIT_AS_OWNER[@]}" rev-parse @{u} 2>/dev/null || echo none)"
+    if [ "$HEAD_NOW" != "none" ] && [ "$HEAD_NOW" = "$UPSTREAM" ] \
+       && [ -z "$("${GIT_AS_OWNER[@]}" status --porcelain 2>/dev/null)" ]; then
+      log "pull as ${SUDO_USER:-root} failed, but tree is clean and HEAD == upstream — already up to date, continuing"
+    else
+      die "git pull --ff-only failed in $REPO_DIR — resolve manually first (as repo owner: cd $REPO_DIR && git pull)"
+    fi
+  fi
   if [ -f "$REPO_DIR/requirements.txt" ] \
-     && "${ORIG_HEAD_CMD[@]}" diff --name-only "$ORIG" HEAD 2>/dev/null \
+     && "${GIT_AS_OWNER[@]}" diff --name-only "$ORIG" HEAD 2>/dev/null \
           | grep -qE '^(requirements[^/]*\.txt|pyproject\.toml)$'; then
     log "dependencies changed -> reinstalling into $REPO_DIR/.venv"
     "$REPO_DIR/.venv/bin/pip" install -q -r "$REPO_DIR/requirements.txt" -e "$REPO_DIR"
