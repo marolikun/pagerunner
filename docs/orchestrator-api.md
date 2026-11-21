@@ -44,6 +44,29 @@ envelope are ignored by the orchestrator:
   `/etc/pagerunner/env` and sends the correct envelope. Use a fresh `job_id` for retries —
   the runner dedupes terminal results by `job_id` and skips re-delivered ones.
 
+## `POST {base}/intake/jobs` — enqueue from chat/agents (Studio HTTP connector)
+
+Intake variant for chat/Vibe/workflows, authenticated by the **Apps gateway only**
+(workspace credential as `X-Api-Key`) — the contract key is NOT required here, so chat users
+can enqueue without ever seeing `ORCH_API_KEY`. Same envelope as `POST {base}/jobs`:
+
+```json
+{
+  "job_id": "chat-0001",
+  "type": "form_submit",
+  "url": "https://example.com/form",
+  "payload": { "...": "complete job object, must validate against job.schema.json" }
+}
+```
+
+- `201 {"queued": "<job_id>"}`; `409` job_id still queued; `422` on `payload.job_id` mismatch
+  or stage C1 (banking/payment URL — rejected at intake, mirroring the runner-side guard).
+- `operation_id="enqueue_pagerunner_job"` — Studio HTTP connectors import the OpenAPI spec
+  (`docs/orchestrator-intake.openapi.json`) and expose exactly this operation as the MCP tool
+  `enqueue_pagerunner_job`. See `docs/studio-connector-setup.md`.
+- The runner-facing `POST {base}/jobs` keeps contract-key auth and is `include_in_schema=False`,
+  so it never leaks into the connector spec.
+
 ## `GET {base}/jobs/next` — fetch next job
 
 - `204 No Content` → queue empty (runner polls again after `PAGE_RUNNER_POLL_INTERVAL_S`, default 5 s).

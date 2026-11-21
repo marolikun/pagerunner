@@ -1,0 +1,45 @@
+"""Guards for the shipped orchestrator patches and the connector OpenAPI spec.
+
+The orchestrator repo (marolikun/pagerunner-orchestrator) is patched via files under
+tools/patches/ that the Pi owner applies with `git apply`. These tests keep the shipped
+artifacts self-consistent: every patch is non-empty and mentions the files it adds, and the
+OpenAPI spec used for the Studio HTTP connector exposes the intake tool.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+PATCHES = REPO / "tools" / "patches"
+INTAKE_PATCH = PATCHES / "orchestrator-intake-connector.patch"
+OPENAPI = REPO / "docs" / "orchestrator-intake.openapi.json"
+
+
+def test_every_patch_file_is_nonempty_and_selfdescribing() -> None:
+    patches = sorted(PATCHES.glob("*.patch"))
+    assert patches, "expected at least one shipped patch"
+    for patch in patches:
+        text = patch.read_text(encoding="utf-8")
+        assert text.startswith("diff --git "), patch.name
+        assert "+++ b/" in text, patch.name
+
+
+def test_intake_patch_adds_the_intake_routes() -> None:
+    text = INTAKE_PATCH.read_text(encoding="utf-8")
+    assert "a/apps/api/src/api/routers/api/intake/__init__.py" in text
+    assert "a/apps/api/src/api/routers/api/intake/jobs.py" in text
+    assert 'operation_id="enqueue_pagerunner_job"' in text
+    # intake must NOT require the runner contract key
+    assert "require_runner_key" not in text
+
+
+def test_connector_openapi_spec_exposes_intake_tool_only() -> None:
+    spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+    post = spec["paths"]["/api/intake/jobs"]["post"]
+    assert post["operationId"] == "enqueue_pagerunner_job"
+    # runner-facing routes must stay out of the connector spec (include_in_schema=False)
+    assert "/api/jobs/next" not in spec["paths"]
+    assert "/api/results" not in spec["paths"]
+    assert spec["servers"][0]["url"].endswith(".apps.mistral.run/api")
