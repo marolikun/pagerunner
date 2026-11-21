@@ -1,0 +1,17 @@
+diff --git a/apps/api/src/api/routers/api/runner/__init__.py b/apps/api/src/api/routers/api/runner/__init__.py
+index 51134f0..26f8b95 100644
+--- a/apps/api/src/api/routers/api/runner/__init__.py
++++ b/apps/api/src/api/routers/api/runner/__init__.py
+@@ -57,6 +57,12 @@ def require_runner_key(request: Request) -> None:
+     key = orchestrator_env.orch_api_key
+     got = request.headers.get("Authorization", "")
+     expected = f"Bearer {key}" if key else ""
++    # Diagnostic: which header names reach the module (names only, never values).
++    logger.info(
++        "runner auth req: headers=%s auth_len=%d",
++        sorted(request.headers.keys()),
++        len(got),
++    )
+     if not key or not secrets.compare_digest(expected, got):
+         raise HTTPException(status_code=401, detail="unauthorized")
+ 
