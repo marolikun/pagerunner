@@ -1,24 +1,24 @@
 diff --git a/apps/api/src/api/routers/api/runner/__init__.py b/apps/api/src/api/routers/api/runner/__init__.py
-index 039e504..c89c91a 100644
+index 647196a..79da817 100644
 --- a/apps/api/src/api/routers/api/runner/__init__.py
 +++ b/apps/api/src/api/routers/api/runner/__init__.py
-@@ -9,13 +9,48 @@ Auth: ``Authorization: Bearer $ORCH_API_KEY`` on every route in this group,
+@@ -9,9 +9,11 @@ Auth: ``Authorization: Bearer $ORCH_API_KEY`` on every route in this group,
  compared constant-time. The key never appears in logs.
  """
  
 +import json
-+import logging
-+import os
+ import logging
+ import os
  import secrets
 +import urllib.request
  
  from env.orchestrator import env as orchestrator_env
  from fastapi import Depends, HTTPException, Request, params
+@@ -20,14 +22,33 @@ segment = ""
  
- segment = ""
+ logger = logging.getLogger(__name__)
  
-+logger = logging.getLogger(__name__)
-+
+-# Startup diagnostic: presence/length only, never the key values themselves.
 +
 +def _workspace_id() -> str:
 +    """Workspace the app's MISTRAL_API_KEY belongs to (id is not secret). Diagnostic only."""
@@ -37,17 +37,16 @@ index 039e504..c89c91a 100644
 +        return "lookup-failed"
 +
 +
-+# Startup diagnostic: presence/length/workspace only, never key values.
-+_key = orchestrator_env.orch_api_key
-+_mistral_key = os.environ.get("MISTRAL_API_KEY") or ""
-+logger.info(
++# Startup diagnostic: presence/length/workspace only, never the key values themselves.
+ _key = orchestrator_env.orch_api_key
+ _mistral_key = os.environ.get("MISTRAL_API_KEY") or ""
+ logger.info(
+-    "runner auth: orch_api_key=%s mistral_secrets_enabled=%r mistral_api_key=%s",
 +    "runner auth: orch_api_key=%s mistral_secrets_enabled=%r mistral_api_key=%s workspace=%s",
-+    f"set(len={len(_key)})" if _key else "UNSET",
-+    os.environ.get("MISTRAL_SECRETS_ENABLED"),
-+    f"set(len={len(_mistral_key)})" if _mistral_key else "UNSET",
+     f"set(len={len(_key)})" if _key else "UNSET",
+     os.environ.get("MISTRAL_SECRETS_ENABLED"),
+     f"set(len={len(_mistral_key)})" if _mistral_key else "UNSET",
 +    _workspace_id(),
-+)
-+
+ )
  
- def require_runner_key(request: Request) -> None:
-     key = orchestrator_env.orch_api_key
+ 
