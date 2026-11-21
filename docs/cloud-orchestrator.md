@@ -76,7 +76,22 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
    - `api/runner/jobs/next.py`: `GET /api/jobs/next` — transactional claim from the Postgres `jobs` table (`UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED) RETURNING payload`) → `200` + job JSON or `204`. One GET = one consumption, FIFO by `created_at`.
    - `api/runner/results.py`: `POST /api/results` — `await request.form()`, validate the `result` field against the contract schema (`docs/contracts/result.schema.json`, copied into the app), store row in `results` (+ screenshot in `result_screenshots` or object storage later) → `201`; invalid → `422`.
    - DB tables go into the `packages/py/db` package (Alembic models/migrations).
-4. **Secrets:** production `ORCH_API_KEY` in Studio → app → Secrets Manager (names only in code); locally in `.env` (gitignored; only placeholders in `.env.example`).
+4. **Secrets (verified wiring, 2026-11-21):** the app's `env` package resolves the field
+   `orch_api_key` (marked `WorkspaceSecret`) from the **workspace secret `ORCH_API_KEY`**
+   (Secrets Manager name, lowercased `orch_api_key`) at process start — but only when the
+   app's environment has `MISTRAL_SECRETS_ENABLED=true` **and** `MISTRAL_API_KEY` set.
+   So in Studio → app `pagerunner-orchestrator` → module `api`:
+   - **Secrets tab:** only `MISTRAL_API_KEY` = a workspace API key with secrets read access.
+     Do **NOT** set `ORCH_API_KEY` there — a plain env/secret value would override the
+     workspace-secret resolution and the Pi's Bearer key would 401.
+   - **Environment:** `MISTRAL_SECRETS_ENABLED=true`.
+   - Then **restart the module** (secret/env changes do not auto-restart; without a restart
+     `orch_api_key` stays unset and every request 401s).
+   - Workspace → Secrets Manager: secret `ORCH_API_KEY` holds the actual random Bearer value
+     (verified present, 64 chars). `tools/pi-cloud-switch.sh` on the Pi fetches exactly this
+     value via `GET /v1/secrets/values?names=secret:workspace:orch_api_key`, so app and Pi
+     always share the same key. Locally (dev) the value comes from `.env` (gitignored;
+     only placeholders in `.env.example`).
 5. **Local test:** `mistral dev --no-open --filter server` (starts FastAPI + Postgres via Docker), then from this repo: `python tools/contract_check.py --base-url http://localhost:3000/api --api-key <dev-key>` — must print `CONTRACT CHECK PASSED` (auth-401, poll-204/consuming-get, job-schema, result-2xx). `tools/contract_check.py` is the reusable acceptance harness for staging and production.
 6. **Deploy:** commit + push to `origin` (deploy builds the pushed commit), then `mistral deploy --organization <org-id> --workspace <ws-id> --json`; follow the run to success via the MCP tools (`list_app_deploy_runs`, `get_app_deploy_run`, then `list_apps`/`get_app` for the production URL and module IDs). Runtime logs: `get_app_logs`.
 7. **Acceptance before touching the Pi:** `python tools/contract_check.py --base-url https://<app-url>/api --api-key $ORCH_API_KEY` must be all PASS — this is the must-verify item from the decision record (consuming GET + multipart inside the platform). Only then switch the Pi's three env vars (`PAGE_RUNNER_JOB_ENDPOINT`, `PAGE_RUNNER_RESULT_ENDPOINT`, `PAGE_RUNNER_API_KEY`) and `systemctl restart pagerunner`; verify via health + one smoke job.

@@ -137,8 +137,21 @@ Jobs arrive outbound-only every `PAGE_RUNNER_POLL_INTERVAL_S` (default 5 s); res
 
 - App (Studio): id `01a1fb6b-9a5d-7512-967e-30a2dcb4a048`, env `production`
 - Live URL: `https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run`
-- App secrets (Studio → app → Secrets tab, module `api`): `MISTRAL_API_KEY` (workspace API
-  key, gateway `X-Api-Key`) and `ORCH_API_KEY` (contract Bearer key)
+- **Studio checklist for module `api`** (verified 2026-11-21 — without these the app 401s
+  every request, because `orch_api_key` is resolved from the workspace secret at boot):
+  1. Workspace → Secrets Manager: secret `ORCH_API_KEY` must exist (holds the random Bearer
+     value; verified present). This is the single source of truth for the contract key.
+  2. App → module `api` → **Secrets tab**: set **only** `MISTRAL_API_KEY` = a workspace API
+     key with secrets read access (gateway `X-Api-Key`). **Do not set `ORCH_API_KEY` here** —
+     a plain value would override the workspace-secret resolution and break the Bearer auth.
+  3. App → module `api` → **Secrets-Tab** (bzw. separater **„Environment“/„Env vars“-Tab** des
+     Moduls, falls vorhanden): zusätzlich `MISTRAL_SECRETS_ENABLED` = `true` eintragen.
+     **Achtung:** Capability-Defaults werden in production NICHT automatisch injiziert —
+     verifiziert: `env_var_names` des Moduls enthielt vor dem Setzen nur
+     `DB_TYPE, MISTRAL_API_KEY, POSTGRES_*`, also ohne `MISTRAL_SECRETS_ENABLED`.
+  4. **Modul neu starten** nach Änderung von Secrets/Env (kein Auto-Restart) — im Console
+     App-Seite → Modul `api` → „Restart“/„Redeploy“ (production), oder per MCP
+     `redeploy_app_module`.
 
 On the Pi, `/etc/pagerunner/env` — **replace the lines, never append duplicates**:
 
@@ -149,20 +162,86 @@ PAGE_RUNNER_API_KEY=<ORCH_API_KEY>
 PAGE_RUNNER_GATEWAY_API_KEY=<MISTRAL_API_KEY>
 ```
 
-One-shot switch on the Pi (keys only ever entered via `sudoedit`, never in shell
-history; the gate reads them from the env file inside a sudo subshell):
+### One-shot switch on the Pi — ONE command, no key copy-paste (recommended)
+
+`tools/pi-cloud-switch.sh` does everything: `git pull` → resolve both keys automatically
+(`MISTRAL_API_KEY` from the env or the `mistral` CLI config under `~/.mistral`,
+`ORCH_API_KEY` from the Mistral workspace Secrets Manager) → write the 4 `PAGE_RUNNER_*`
+lines into `/etc/pagerunner/env` (atomic, mode 0600, replace not append) → run the
+frozen-contract gate against the live app (`--expect-empty`; keys are passed via the
+environment only, never as argv, never printed) → **only on `CONTRACT CHECK PASSED`**:
+`systemctl restart pagerunner` + health + socket check. Safe to re-run (idempotent).
 
 ```bash
-# 1) env setzen (4 Zeilen ersetzen, nicht anhängen), speichern mit Ctrl+O/Enter, Ctrl+X:
+# als root auf dem Pi — das ist alles:
+sudo bash /opt/pagerunner/tools/pi-cloud-switch.sh
+
+# Vorschau ohne jegliche Änderung (auch ohne root möglich):
+bash /opt/pagerunner/tools/pi-cloud-switch.sh --dry-run
+```
+
+Prerequisites (once, as your normal user on the Pi):
+
+```bash
+# mistral CLI install -> binary lands in ~/.mistral/bin/mistral (Linux arm64 supported).
+# If it is already installed but "command not found": that dir is just missing from PATH
+# in this shell — new terminals get it via the profile the installer edits:
+curl -fsSL https://mistral.ai/cli/install.sh | bash
+export PATH="$HOME/.mistral/bin:$PATH"      # only needed in the current shell
+mistral --version
+
+# store the workspace API key ONCE. On a headless Pi there is no OS keychain, so
+# --insecure-storage is required to persist the sign-in as a file. The key is piped
+# via stdin (never as argv/history). If the SSH app does not send a newline after a
+# paste, press Enter explicitly. Config dir: $MISTRAL_CONFIG_DIR or ~/.config/mistral —
+# the switch script scans exactly these dirs for an api_key field in *.json:
+printf 'API-Key: '
+read -rs MISTRAL_KEY
+printf '\n'
+printf '%s\n' "$MISTRAL_KEY" | mistral login --api-key - --insecure-storage
+unset MISTRAL_KEY
+mistral whoami                              # sanity check
+
+# fallback if the CLI login misbehaves: write the config file directly — the switch
+# script only needs an api_key field in a *.json under ~/.config/mistral:
+#   install -d -m700 ~/.config/mistral
+#   printf 'API-Key: '; read -rs MISTRAL_KEY; printf '\n'
+#   printf '{"api_key":"%s"}\n' "$MISTRAL_KEY" > ~/.config/mistral/config.json
+#   chmod 600 ~/.config/mistral/config.json; unset MISTRAL_KEY
+```
+
+And set the app secrets (`MISTRAL_API_KEY`, `ORCH_API_KEY`) in Studio → app → Secrets.
+The script then fetches `ORCH_API_KEY` from the workspace Secrets Manager itself.
+Alternatives if the CLI is not wanted: export `MISTRAL_API_KEY` / `ORCH_API_KEY` in the
+environment when calling the script, or drop a file like
+`~/.config/mistral/config.json` containing `{"api_key": "mstrl_..."}` (mode 0600).
+Never paste a key as a command argument — it lands in shell history; rotate any key
+that was pasted in plain text (Studio → API keys → revoke).
+
+Smoke job after the switch (key read from the env file, never echoed):
+
+```bash
+sudo sh -c 'set -a; . /etc/pagerunner/env; set +a; curl -sS -X POST "${PAGE_RUNNER_JOB_ENDPOINT%/jobs/next}/jobs" -H "Authorization: Bearer $PAGE_RUNNER_API_KEY" -H "X-Api-Key: $PAGE_RUNNER_GATEWAY_API_KEY" -H "Content-Type: application/json" -d @/opt/pagerunner/examples/job_mock_success.json'
+sudo journalctl -u pagerunner -n 30 --no-pager   # job consumed, result POSTed
+```
+
+### Manual switch (fallback, only if the script cannot run)
+
+Set the 4 lines in `/etc/pagerunner/env` yourself (**replace, never append** — with systemd
+the last duplicate line wins), then gate, then restart:
+
+```bash
+# 1) env setzen (4 Zeilen ersetzen), speichern mit Ctrl+O/Enter, Ctrl+X:
 sudoedit /etc/pagerunner/env
 #    PAGE_RUNNER_JOB_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/jobs/next
 #    PAGE_RUNNER_RESULT_ENDPOINT=https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api/results
 #    PAGE_RUNNER_API_KEY=<ORCH_API_KEY>
 #    PAGE_RUNNER_GATEWAY_API_KEY=<MISTRAL_API_KEY>
 
-# 2) repo aktualisieren + Gate gegen die Live-URL (muss CONTRACT CHECK PASSED liefern):
+# 2) repo aktualisieren + Gate gegen die Live-URL (muss CONTRACT CHECK PASSED liefern;
+#    Keys kommen aus dem Env-File, nicht aus der Kommandozeile):
 cd /opt/pagerunner && git pull
-sudo sh -c 'set -a; . /etc/pagerunner/env; cd /opt/pagerunner && .venv/bin/python tools/contract_check.py --base-url https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api --api-key "$PAGE_RUNNER_API_KEY" --gateway-key "$PAGE_RUNNER_GATEWAY_API_KEY"'
+sudo sh -c 'set -a; . /etc/pagerunner/env; set +a; cd /opt/pagerunner && .venv/bin/python tools/contract_check.py --base-url https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api --expect-empty'
 
 # 3) nur bei PASSED: Dienst neu starten + Health:
 sudo systemctl restart pagerunner

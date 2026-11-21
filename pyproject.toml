@@ -40,7 +40,7 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "S104", "S105", "S106", "S107", "S108", "S311"]
+"tests/**" = ["S101", "S104", "S105", "S106", "S107", "S108", "S311", "S603", "S607"]
 "src/pagerunner/runner.py" = ["S311"]
 "tools/**" = ["S105"]
 
