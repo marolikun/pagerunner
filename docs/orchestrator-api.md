@@ -23,6 +23,27 @@ sends it as `PAGE_RUNNER_GATEWAY_API_KEY`. Local bridges/mocks ignore `X-Api-Key
 `401`/`403` mean a configuration error on one of the two sides (the runner surfaces
 them as `network_error` with backoff — check the keys and endpoint host).
 
+## `POST {base}/jobs` — enqueue a job (intake side, e.g. chat/Slack later)
+
+Intake envelope — the **full job goes into `payload`**; top-level fields beyond the
+envelope are ignored by the orchestrator:
+
+```json
+{
+  "job_id": "mock-success-0002",
+  "type": "form_submit",
+  "url": "http://127.0.0.1:8765/index.html",
+  "payload": { "...": "the complete job object, must validate against job.schema.json" }
+}
+```
+
+- `201` + `{"queued": "<job_id>"}`; `409` when the `job_id` is still queued.
+- `payload.job_id` must equal the envelope `job_id` (422 otherwise).
+- The queue hands the **payload** to runners via `GET /jobs/next`.
+- Helper: `tools/enqueue_job.py --job <file> [--job-id <fresh-id>]` reads keys from
+  `/etc/pagerunner/env` and sends the correct envelope. Use a fresh `job_id` for retries —
+  the runner dedupes terminal results by `job_id` and skips re-delivered ones.
+
 ## `GET {base}/jobs/next` — fetch next job
 
 - `204 No Content` → queue empty (runner polls again after `PAGE_RUNNER_POLL_INTERVAL_S`, default 5 s).
