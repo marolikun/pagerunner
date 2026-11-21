@@ -1,0 +1,32 @@
+diff --git a/apps/api/src/api/routers/api/runner/__init__.py b/apps/api/src/api/routers/api/runner/__init__.py
+index 039e504..647196a 100644
+--- a/apps/api/src/api/routers/api/runner/__init__.py
++++ b/apps/api/src/api/routers/api/runner/__init__.py
+@@ -9,6 +9,8 @@ Auth: ``Authorization: Bearer $ORCH_API_KEY`` on every route in this group,
+ compared constant-time. The key never appears in logs.
+ """
+ 
++import logging
++import os
+ import secrets
+ 
+ from env.orchestrator import env as orchestrator_env
+@@ -16,6 +18,18 @@ from fastapi import Depends, HTTPException, Request, params
+ 
+ segment = ""
+ 
++logger = logging.getLogger(__name__)
++
++# Startup diagnostic: presence/length only, never the key values themselves.
++_key = orchestrator_env.orch_api_key
++_mistral_key = os.environ.get("MISTRAL_API_KEY") or ""
++logger.info(
++    "runner auth: orch_api_key=%s mistral_secrets_enabled=%r mistral_api_key=%s",
++    f"set(len={len(_key)})" if _key else "UNSET",
++    os.environ.get("MISTRAL_SECRETS_ENABLED"),
++    f"set(len={len(_mistral_key)})" if _mistral_key else "UNSET",
++)
++
+ 
+ def require_runner_key(request: Request) -> None:
+     key = orchestrator_env.orch_api_key
