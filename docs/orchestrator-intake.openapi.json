@@ -79,6 +79,36 @@
        "type": "string",
        "title": "Job Id"
       }
+     },
+     {
+      "name": "screenshot",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": true,
+       "title": "Screenshot"
+      }
+     },
+     {
+      "name": "part",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": -1,
+       "title": "Part"
+      }
+     },
+     {
+      "name": "part_size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 3500,
+       "title": "Part Size"
+      }
      }
     ],
     "responses": {
