@@ -254,6 +254,27 @@
       "minimum": 10,
       "title": "Timeout S",
       "type": "integer"
+    },
+    "full_page": {
+      "default": true,
+      "title": "Full Page",
+      "type": "boolean"
+    },
+    "image_format": {
+      "default": "png",
+      "enum": [
+        "png",
+        "jpeg"
+      ],
+      "title": "Image Format",
+      "type": "string"
+    },
+    "image_quality": {
+      "default": 80,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Image Quality",
+      "type": "integer"
     }
   },
   "required": [

@@ -43,6 +43,11 @@ class Job(BaseModel):
     success_url_contains: str | None = Field(default=None, max_length=512)
     captcha: CaptchaStep | None = None
     timeout_s: int = Field(default=120, ge=10, le=3600)
+    # Screenshot options (mainly for type="screenshot"): full page vs viewport-only, and
+    # PNG vs JPEG (quality) to keep evidence payloads small enough to read back over chat.
+    full_page: bool = True
+    image_format: Literal["png", "jpeg"] = "png"
+    image_quality: int = Field(default=80, ge=1, le=100)
 
     @model_validator(mode="after")
     def require_action_and_signal(self) -> Self:

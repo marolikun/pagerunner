@@ -85,12 +85,12 @@ def _execute(
             run_screenshot(session.page, job, store, rng)
         else:
             run_form_submit(session.page, job, store, rng, credentials=credentials)
-        screenshot = _capture_screenshot(session.page, settings, job.job_id, mask_selectors)
+        screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)
         return session.page.url, screenshot
     except RunnerError as exc:
         with contextlib.suppress(Exception):
             exc.details["screenshot"] = _capture_screenshot(
-                session.page, settings, job.job_id, mask_selectors
+                session.page, settings, job, mask_selectors
             )
         raise
     finally:
@@ -98,16 +98,23 @@ def _execute(
 
 
 def _capture_screenshot(
-    page: Page, settings: Settings, job_id: str, mask_selectors: list[str] | None = None
+    page: Page,
+    settings: Settings,
+    job: Job,
+    mask_selectors: list[str] | None = None,
 ) -> str:
     settings.artifact_dir.mkdir(parents=True, exist_ok=True)
-    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job_id)
-    path = settings.artifact_dir / f"{safe_id}.png"
-    kwargs: dict[str, Any] = {}
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
+    extension = "jpg" if job.image_format == "jpeg" else "png"
+    path = settings.artifact_dir / f"{safe_id}.{extension}"
+    kwargs: dict[str, Any] = {"full_page": job.full_page}
+    if job.image_format == "jpeg":
+        kwargs["type"] = "jpeg"
+        kwargs["quality"] = job.image_quality
     if mask_selectors:
         kwargs["mask"] = [page.locator(selector) for selector in mask_selectors]
         kwargs["mask_color"] = "#000000"
-    page.screenshot(path=str(path), full_page=True, **kwargs)
+    page.screenshot(path=str(path), **kwargs)
     return str(path)
 
 

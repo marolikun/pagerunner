@@ -80,3 +80,16 @@ def test_screenshot_job_rejects_form_steps_and_auth() -> None:
                 },
             }
         )
+
+
+def test_screenshot_job_accepts_viewport_jpeg_options() -> None:
+    raw = {
+        "job_id": "shot-3",
+        "type": "screenshot",
+        "url": "https://example.com",
+        "full_page": False,
+        "image_format": "jpeg",
+        "image_quality": 60,
+    }
+    job = Job.model_validate(raw)
+    assert job.full_page is False and job.image_format == "jpeg" and job.image_quality == 60

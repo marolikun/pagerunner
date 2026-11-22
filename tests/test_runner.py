@@ -112,3 +112,33 @@ def test_screenshot_job_dispatches_to_run_screenshot(
     assert calls.get("job_id") == "shot-unit"
     assert result.status == "success"
     assert result.final_url == "https://example.com/"
+
+
+def test_capture_screenshot_uses_job_options(settings: Settings) -> None:
+    import pagerunner.runner as runner_mod
+    from pagerunner.models.job import Job
+
+    captured: dict[str, object] = {}
+
+    class _Page:
+        def screenshot(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+        def locator(self, selector: str) -> object:
+            return object()
+
+    job = Job.model_validate(
+        {
+            "job_id": "opt-1",
+            "type": "screenshot",
+            "url": "https://example.com",
+            "full_page": False,
+            "image_format": "jpeg",
+            "image_quality": 55,
+        }
+    )
+    path = runner_mod._capture_screenshot(_Page(), settings, job)  # type: ignore[arg-type]
+    assert path.endswith("opt-1.jpg")
+    assert captured["full_page"] is False
+    assert captured["type"] == "jpeg"
+    assert captured["quality"] == 55
