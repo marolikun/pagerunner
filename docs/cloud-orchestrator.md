@@ -101,7 +101,13 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
 5. **Local test:** `mistral dev --no-open --filter server` (starts FastAPI + Postgres via Docker), then from this repo: `python tools/contract_check.py --base-url http://localhost:3000/api --api-key <dev-key>` — must print `CONTRACT CHECK PASSED` (auth-401, poll-204/consuming-get, job-schema, result-2xx). `tools/contract_check.py` is the reusable acceptance harness for staging and production.
 6. **Deploy:** commit + push to `origin` (deploy builds the pushed commit), then `mistral deploy --organization <org-id> --workspace <ws-id> --json`; follow the run to success via the MCP tools (`list_app_deploy_runs`, `get_app_deploy_run`, then `list_apps`/`get_app` for the production URL and module IDs). Runtime logs: `get_app_logs`.
 7. **Acceptance before touching the Pi:** `python tools/contract_check.py --base-url https://<app-url>/api --api-key $ORCH_API_KEY` must be all PASS — this is the must-verify item from the decision record (consuming GET + multipart inside the platform). Only then switch the Pi's three env vars (`PAGE_RUNNER_JOB_ENDPOINT`, `PAGE_RUNNER_RESULT_ENDPOINT`, `PAGE_RUNNER_API_KEY`) and `systemctl restart pagerunner`; verify via health + one smoke job.
-8. **Phase 2 intake:** chat/Slack/e-mail → webhook (`create_webhook`/`create_trigger` MCP tools) or a chat agent step that inserts schema-validated rows into the same `jobs` table.
+8. **Phase 2 intake (chat/Vibe, done):** `POST /api/intake/jobs` (operation_id
+   `enqueue_pagerunner_job`, gateway-auth only, C1 rejected at intake) + Studio HTTP
+   connector importing `docs/orchestrator-intake.openapi.json` → MCP tool
+   `enqueue_pagerunner_job` in Le Chat/Vibe. Patch:
+   `tools/patches/orchestrator-intake-connector.patch`; click-through:
+   `docs/studio-connector-setup.md`. Remaining: Slack/e-mail → webhook triggers
+   (`create_trigger` MCP tools) hitting the same intake route.
 
 ## Follow-up order after the cloud queue exists
 
@@ -109,7 +115,8 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
 2. Minimal cloud queue (queue + results only, no intake UI); switch on the Pi via the
    three env vars (`PAGE_RUNNER_JOB_ENDPOINT`, `PAGE_RUNNER_RESULT_ENDPOINT`,
    `PAGE_RUNNER_API_KEY`) → `systemctl restart pagerunner`.
-3. Intake channels (chat/Slack) — phase 2.
+3. Intake channels — phase 2: chat/Vibe via Studio HTTP connector (done, see §8);
+   Slack/e-mail via webhook triggers still open.
 4. B-12 watchdog timeout (backlog).
 5. Credential workflow only when a real login-job use case exists (credentials are only
    ever captured on the Pi via `pagerunner credentials set`).
