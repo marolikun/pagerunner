@@ -15,6 +15,8 @@ venv/
 .env
 .env.*
 data/
+# ...except the shipped overlay/cookie-banner selector library (seed for the auto-accept)
+!data/overlay_selectors.txt
 artifacts/
 *.log
 .coverage

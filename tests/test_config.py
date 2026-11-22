@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from pagerunner.config import load_settings
@@ -37,3 +39,17 @@ def test_env_overrides() -> None:
 def test_health_host_must_be_loopback() -> None:
     with pytest.raises(ValueError, match="loopback"):
         load_settings(env={"PAGE_RUNNER_HEALTH_HOST": "0.0.0.0"})
+
+
+def test_overlay_library_settings_defaults_and_overrides(tmp_path: Path) -> None:
+    defaults = load_settings(env={})
+    assert defaults.overlay_library_file is None  # -> repo-shipped data/overlay_selectors.txt
+    assert defaults.learned_selectors_file is None  # -> <state_dir>/learned_overlay_selectors.txt
+    overridden = load_settings(
+        env={
+            "PAGE_RUNNER_OVERLAY_LIBRARY_FILE": str(tmp_path / "lib.txt"),
+            "PAGE_RUNNER_LEARNED_SELECTORS_FILE": str(tmp_path / "learned.txt"),
+        }
+    )
+    assert overridden.overlay_library_file == tmp_path / "lib.txt"
+    assert overridden.learned_selectors_file == tmp_path / "learned.txt"

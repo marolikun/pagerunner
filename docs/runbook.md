@@ -109,6 +109,22 @@ The mock-site checks 3–5 are also automated as integration tests in CI
 - Rotation/retention of screenshots under `/var/lib/pagerunner/artifacts` is an operator
   decision; delete manually or via cron.
 
+### Overlay-/Cookie-Banner-Bibliothek (lernt selbstständig mit)
+
+Cookie-Banner und Paywall-/Consent-Overlays („Akzeptieren und weiter“, „Weiter mit Werbung“ …)
+werden automatisch weggeklickt. Die Selektor-Quellen sind, in Reihenfolge:
+
+1. eingebaute Liste in `src/pagerunner/executor/overlays.py` (`BUILTIN_ACCEPT_ALL_SELECTORS`),
+2. Bibliothek im Repo: `/opt/pagerunner/data/overlay_selectors.txt` (eine Zeile pro Selektor,
+   `#`-Kommentare erlaubt; per `git pull` aktualisierbar; Override: `PAGE_RUNNER_OVERLAY_LIBRARY_FILE`),
+3. gelernte Datei auf dem Pi: `/var/lib/pagerunner/state/learned_overlay_selectors.txt`
+   (Override: `PAGE_RUNNER_LEARNED_SELECTORS_FILE`). Wird jedes Mal, wenn ein Overlay
+   erfolgreich geklickt wurde, um den funktionierenden Selektor ergänzt — dauerhaft, auch
+   über Neustarts hinweg. Anschauen/z. B. sortieren: `cat /var/lib/pagerunner/state/learned_overlay_selectors.txt`.
+
+Per Job kann ein expliziter `cookie_banner_selector` gesetzt werden — der gewinnt immer und
+wird nach erfolgreichem Click ebenfalls in die gelernte Datei übernommen.
+
 ## 7. Orchestrator anbinden (Mistral-Cloud)
 
 The contract is fixed in [orchestrator-api.md](orchestrator-api.md); test against the

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import random
 import time
 
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Page
+from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from ...errors import (
@@ -21,44 +22,22 @@ from ...models.job import CaptchaStep, FormField, Job
 from ...session.credentials import CredentialStore
 from ...session.profile import ProfileStore
 from ..human import human_pause, humanize_motion
+from ..overlays import (
+    BUILTIN_ACCEPT_ALL_SELECTORS,
+    OverlayLibrary,
+    text_selector_from_element,
+)
 from .login import run_login
+
+logger = logging.getLogger("pagerunner")
 
 _FIELD_WAIT_S = 15.0
 _COOKIE_BANNER_WAIT_S = 5.0
 
-# Built-in accept-all candidates: common CMPs (OneTrust, Usercentrics, Cookiebot, Didomi,
-# TrustArc, Quantcast, Sourcepoint), German/English accept-all button texts, AND
-# paywall/consent overlays on news sites ("Weiter mit Werbung" vs. Abo — the free path is
-# the accept-equivalent there). Matched as one combined locator across frames, first visible
-# wins. Best-effort: never fails the job when absent.
-_ACCEPT_ALL_SELECTORS = (
-    "#onetrust-accept-btn-handler",
-    "button[data-testid='uc-accept-all-button']",
-    "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll",
-    "#didomi-notice-agree-button",
-    "button[aria-label*='accept all' i]",
-    "button:has-text('Alle akzeptieren')",
-    "button:has-text('Alle zulassen')",
-    "button:has-text('Accept all')",
-    "button:has-text('Agree to all')",
-    "a:has-text('Alle akzeptieren')",
-    "a:has-text('Accept all')",
-    "button:has-text('Zustimmen')",
-    "button:has-text('Einverstanden')",
-    "button:has-text('Weiter mit Werbung')",
-    "a:has-text('Weiter mit Werbung')",
-    "[role='button']:has-text('Weiter mit Werbung')",
-    "button:has-text('Mit Werbung fortfahren')",
-    "a:has-text('Mit Werbung fortfahren')",
-    "button:has-text('Weiter ohne Abo')",
-    "a:has-text('Weiter ohne Abo')",
-    "button:has-text('Akzeptieren und weiter')",
-    "a:has-text('Akzeptieren und weiter')",
-    "button:has-text('Continue with ads')",
-    "a:has-text('Continue with ads')",
-    "button:has-text('Continue for free')",
-    "button:has-text('Accept and continue')",
-)
+# Built-in accept-all candidates (BUILTIN_ACCEPT_ALL_SELECTORS) live in executor/overlays.py
+# and are extended at runtime by the overlay selector library (repo data/overlay_selectors.txt
+# + the learned file on the Pi). Alias kept for backward compatibility.
+_ACCEPT_ALL_SELECTORS = BUILTIN_ACCEPT_ALL_SELECTORS
 _CAPTCHA_WAIT_S = 10.0
 _CHALLENGE_WAIT_S = 8.0
 
@@ -69,6 +48,7 @@ def run_form_submit(
     store: ProfileStore,
     rng: random.Random,
     credentials: CredentialStore | None = None,
+    library: OverlayLibrary | None = None,
 ) -> None:
     """Navigate → optional login (C2) → cookie banner → fields → captcha → submit → verify."""
     _navigate(page, job)
@@ -77,7 +57,7 @@ def run_form_submit(
             raise RunnerError("internal error: auth job without credential store")
         run_login(page, job.auth, credentials, rng, job.timeout_s)
     humanize_motion(page, rng)
-    _accept_cookies(page, job, rng)
+    _accept_cookies(page, job, rng, library=library)
     for form_field in job.fields:
         _fill_field(page, form_field, store, rng, job.timeout_s)
     if job.captcha is not None and not _solve_captcha(page, job.captcha, rng):
@@ -102,15 +82,23 @@ def _navigate(page: Page, job: Job) -> None:
         raise NetworkFailure(f"HTTP {response.status} on navigation to {job.url}")
 
 
-def _accept_cookies(page: Page, job: Job, rng: random.Random) -> None:
-    """Click an accept-all cookie button, searching the main frame AND all child frames
-    (many CMPs render the banner inside an iframe, which page.locator does not cross).
-    Best-effort with one shared time budget: no banner anywhere -> silent return."""
+def _accept_cookies(
+    page: Page,
+    job: Job,
+    rng: random.Random,
+    library: OverlayLibrary | None = None,
+) -> None:
+    """Click an accept-all cookie/overlay button, searching the main frame AND all child
+    frames (many CMPs render the banner inside an iframe, which page.locator does not cross).
+    Selectors come from the overlay library (built-ins + repo file + learned file on the Pi)
+    unless the job sets an explicit cookie_banner_selector, which always wins.
+    Best-effort with one shared time budget: no banner anywhere -> silent return.
+    A successful click is reported back to the library so it can learn the selector."""
     selectors: tuple[str, ...]
     if job.cookie_banner_selector:
         selectors = (job.cookie_banner_selector,)
     elif job.accept_cookies:
-        selectors = _ACCEPT_ALL_SELECTORS
+        selectors = library.selectors() if library is not None else _ACCEPT_ALL_SELECTORS
     else:
         return
     combined = ", ".join(selectors)
@@ -124,10 +112,35 @@ def _accept_cookies(page: Page, job: Job, rng: random.Random) -> None:
             locator.wait_for(state="visible", timeout=remaining_ms)
         except PlaywrightTimeoutError:
             continue
+        clicked = False
         with contextlib.suppress(PlaywrightError):
             locator.click()
+            clicked = True
+        if clicked:
+            logger.info("overlay/cookie banner clicked in frame %r", getattr(frame, "name", ""))
+            if library is not None:
+                _learn_clicked(locator, job, library)
         human_pause(rng)
         return
+
+
+def _learn_clicked(locator: Locator, job: Job, library: OverlayLibrary) -> None:
+    """Persist what worked so future jobs remember it (self-learning library):
+    an explicit per-job cookie_banner_selector always, plus a text-based selector
+    derived from the clicked element itself (e.g. button:has-text('Akzeptieren und weiter')).
+    Best-effort: never raises."""
+    if job.cookie_banner_selector:
+        library.learn(job.cookie_banner_selector)
+    info: object = None
+    with contextlib.suppress(Exception):
+        info = locator.evaluate(
+            "el => ({tag: el.tagName ? el.tagName.toLowerCase() : '',"
+            " text: (el.innerText || el.textContent || '').trim()})"
+        )
+    if isinstance(info, dict):
+        derived = text_selector_from_element(info.get("tag"), info.get("text"))
+        if derived is not None:
+            library.learn(derived)
 
 
 def _fill_field(
