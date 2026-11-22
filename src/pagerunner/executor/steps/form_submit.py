@@ -88,6 +88,9 @@ def _navigate(page: Page, job: Job) -> None:
 
 
 def _accept_cookies(page: Page, job: Job, rng: random.Random) -> None:
+    """Click an accept-all cookie button, searching the main frame AND all child frames
+    (many CMPs render the banner inside an iframe, which page.locator does not cross).
+    Best-effort with one shared time budget: no banner anywhere -> silent return."""
     selectors: tuple[str, ...]
     if job.cookie_banner_selector:
         selectors = (job.cookie_banner_selector,)
@@ -95,14 +98,21 @@ def _accept_cookies(page: Page, job: Job, rng: random.Random) -> None:
         selectors = _ACCEPT_ALL_SELECTORS
     else:
         return
-    locator = page.locator(", ".join(selectors)).first
-    try:
-        locator.wait_for(state="visible", timeout=_COOKIE_BANNER_WAIT_S * 1000)
-    except PlaywrightTimeoutError:
+    combined = ", ".join(selectors)
+    deadline = time.monotonic() + _COOKIE_BANNER_WAIT_S
+    for frame in page.frames:
+        remaining_ms = int(max(0.0, deadline - time.monotonic()) * 1000)
+        if remaining_ms <= 0:
+            return
+        locator = frame.locator(combined).first
+        try:
+            locator.wait_for(state="visible", timeout=remaining_ms)
+        except PlaywrightTimeoutError:
+            continue
+        with contextlib.suppress(PlaywrightError):
+            locator.click()
+        human_pause(rng)
         return
-    with contextlib.suppress(PlaywrightError):
-        locator.click()
-    human_pause(rng)
 
 
 def _fill_field(
