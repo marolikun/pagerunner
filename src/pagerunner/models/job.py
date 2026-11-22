@@ -33,7 +33,7 @@ class Job(BaseModel):
     """Validated inbound job envelope. Values are referenced, never embedded."""
 
     job_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
-    type: Literal["form_submit"] = "form_submit"
+    type: Literal["form_submit", "screenshot"] = "form_submit"
     url: HttpUrl
     auth: AuthStep | None = None
     cookie_banner_selector: str | None = Field(default=None, max_length=512)
@@ -46,6 +46,13 @@ class Job(BaseModel):
 
     @model_validator(mode="after")
     def require_action_and_signal(self) -> Self:
+        if self.type == "screenshot":
+            # Navigate + screenshot only: no login, no form steps, no success signal needed.
+            if self.auth is not None:
+                raise ValueError("screenshot jobs do not support auth; use form_submit with auth")
+            if self.fields or self.submit_selector or self.captcha is not None:
+                raise ValueError("screenshot jobs must not define fields/submit_selector/captcha")
+            return self
         has_form_steps = bool(self.fields) and self.submit_selector is not None
         if self.auth is None and not has_form_steps:
             raise ValueError("job needs an auth block or fields + submit_selector")

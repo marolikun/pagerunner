@@ -14,6 +14,7 @@ from .config import Settings
 from .errors import RunnerError
 from .executor.browser import BrowserSession
 from .executor.steps.form_submit import run_form_submit
+from .executor.steps.screenshot import run_screenshot
 from .inbound.validator import validate_job
 from .models.job import Job
 from .models.result import ErrorPayload, Result
@@ -80,7 +81,10 @@ def _execute(
         raise RunnerError(f"browser session failed to start: {exc}") from exc
     mask_selectors = job.auth.mask_selectors if job.auth is not None else []
     try:
-        run_form_submit(session.page, job, store, rng, credentials=credentials)
+        if job.type == "screenshot":
+            run_screenshot(session.page, job, store, rng)
+        else:
+            run_form_submit(session.page, job, store, rng, credentials=credentials)
         screenshot = _capture_screenshot(session.page, settings, job.job_id, mask_selectors)
         return session.page.url, screenshot
     except RunnerError as exc:

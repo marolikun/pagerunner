@@ -67,6 +67,11 @@ can enqueue without ever seeing `ORCH_API_KEY`. Same envelope as `POST {base}/jo
 - The runner-facing `POST {base}/jobs` keeps contract-key auth and is `include_in_schema=False`,
   so it never leaks into the connector spec.
 
+Job types (`type` field, see `contracts/job.schema.json`): `form_submit` (fields + submit +
+success signal; optional `auth` login block under stage C2) and `screenshot` (navigate to `url`,
+optional `cookie_banner_selector`, capture a full-page screenshot — no form steps, no success
+signal, no auth). Example: `examples/job_screenshot.json`.
+
 ## `GET {base}/jobs/next` — fetch next job
 
 - `204 No Content` → queue empty (runner polls again after `PAGE_RUNNER_POLL_INTERVAL_S`, default 5 s).

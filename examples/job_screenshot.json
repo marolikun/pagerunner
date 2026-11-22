@@ -1,0 +1,6 @@
+{
+  "job_id": "screenshot-0001",
+  "type": "screenshot",
+  "url": "https://example.com",
+  "timeout_s": 60
+}

@@ -55,3 +55,28 @@ def test_result_serializes_to_json() -> None:
     assert payload["status"] == "failed"
     assert payload["error"]["taxonomy"] == "selector_not_found"
     assert result.duration_s >= 0
+
+
+def test_screenshot_job_needs_no_form_or_signal() -> None:
+    raw = {"job_id": "shot-1", "type": "screenshot", "url": "https://example.com"}
+    job = Job.model_validate(raw)
+    assert job.type == "screenshot"
+
+
+def test_screenshot_job_rejects_form_steps_and_auth() -> None:
+    base = {"job_id": "shot-2", "type": "screenshot", "url": "https://example.com"}
+    with pytest.raises(ValidationError):
+        Job.model_validate({**base, "fields": [{"selector": "#a", "value_ref": "a"}]})
+    with pytest.raises(ValidationError):
+        Job.model_validate(
+            {
+                **base,
+                "auth": {
+                    "credential_ref": "x",
+                    "username_selector": "#u",
+                    "password_selector": "#p",
+                    "submit_selector": "#s",
+                    "success_text": "ok",
+                },
+            }
+        )
