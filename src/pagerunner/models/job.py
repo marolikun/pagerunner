@@ -37,6 +37,10 @@ class Job(BaseModel):
     url: HttpUrl
     auth: AuthStep | None = None
     cookie_banner_selector: str | None = Field(default=None, max_length=512)
+    # Default on: accept-all cookie banners are clicked automatically via a built-in
+    # selector list when no explicit cookie_banner_selector is set (best experience on the
+    # page). Set false to leave banners untouched.
+    accept_cookies: bool = True
     fields: list[FormField] = Field(default_factory=list)
     submit_selector: str | None = Field(default=None, max_length=512)
     success_text: str | None = Field(default=None, max_length=512)
