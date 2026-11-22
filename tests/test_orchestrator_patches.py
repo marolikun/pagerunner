@@ -14,6 +14,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 PATCHES = REPO / "tools" / "patches"
 INTAKE_PATCH = PATCHES / "orchestrator-intake-connector.patch"
+READBACK_PATCH = PATCHES / "orchestrator-result-readback.patch"
 OPENAPI = REPO / "docs" / "orchestrator-intake.openapi.json"
 
 
@@ -35,10 +36,20 @@ def test_intake_patch_adds_the_intake_routes() -> None:
     assert "require_runner_key" not in text
 
 
-def test_connector_openapi_spec_exposes_intake_tool_only() -> None:
+def test_readback_patch_adds_result_getter_route() -> None:
+    text = READBACK_PATCH.read_text(encoding="utf-8")
+    assert "intake/results/[job_id]/route.py" in text
+    assert 'operation_id="get_pagerunner_result"' in text
+    assert "def get_latest" in text
+    assert "require_runner_key" not in text
+
+
+def test_connector_openapi_spec_exposes_intake_tools_only() -> None:
     spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
     post = spec["paths"]["/api/intake/jobs"]["post"]
     assert post["operationId"] == "enqueue_pagerunner_job"
+    get = spec["paths"]["/api/intake/results/{job_id}"]["get"]
+    assert get["operationId"] == "get_pagerunner_result"
     # runner-facing routes must stay out of the connector spec (include_in_schema=False)
     assert "/api/jobs/next" not in spec["paths"]
     assert "/api/results" not in spec["paths"]

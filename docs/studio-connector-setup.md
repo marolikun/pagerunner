@@ -28,7 +28,7 @@ Direktlink: https://console.mistral.ai/connectors?shareContext=%7B%22organizatio
 4. **OpenAPI importieren**: Datei `docs/orchestrator-intake.openapi.json` aus dem Repo
    `marolikun/pagerunner` hochladen (die Spec-URL hinter dem Gateway ist nicht public —
    deshalb Datei-Upload, nicht URL) → „Validate and add tools"
-5. Tool **`enqueue_pagerunner_job`** erscheint und ist aktiv. Fertig.
+5. Tools **`enqueue_pagerunner_job`** (Job in die Queue) und **`get_pagerunner_result`** (Result + Screenshot aus der Cloud lesen, `GET /api/intake/results/{job_id}`) erscheinen und sind aktiv. Fertig.
 
 Danach im Chat (Le Chat/Vibe) dem Agenten den Connector geben — der Agent baut aus der
 Nachricht das Job-JSON (Schema: `docs/contracts/job.schema.json`, Vorlage

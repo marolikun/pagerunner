@@ -64,6 +64,23 @@ can enqueue without ever seeing `ORCH_API_KEY`. Same envelope as `POST {base}/jo
 - `operation_id="enqueue_pagerunner_job"` — Studio HTTP connectors import the OpenAPI spec
   (`docs/orchestrator-intake.openapi.json`) and expose exactly this operation as the MCP tool
   `enqueue_pagerunner_job`. See `docs/studio-connector-setup.md`.
+
+## `GET {base}/intake/results/{job_id}` — read back a stored result (chat/agent side)
+
+Same gateway-only auth as the intake route. Returns the newest stored result for the job:
+
+```json
+{
+  "result": { "job_id": "chat-0001", "status": "success", "final_url": "...", "...": "..." },
+  "screenshot_base64": "iVBORw0KG...",
+  "screenshot_content_type": "image/png"
+}
+```
+
+- `200` with the result (screenshot fields present only when one was posted);
+  `404` when no result is stored for the `job_id` yet (job still queued/running).
+- `operation_id="get_pagerunner_result"` → MCP tool `get_pagerunner_result` in the Studio
+  connector (patch `tools/patches/orchestrator-result-readback.patch`).
 - The runner-facing `POST {base}/jobs` keeps contract-key auth and is `include_in_schema=False`,
   so it never leaks into the connector spec.
 
