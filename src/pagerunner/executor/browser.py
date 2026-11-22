@@ -3,7 +3,7 @@ from __future__ import annotations
 import contextlib
 from dataclasses import dataclass
 
-from playwright.sync_api import BrowserContext, Page, Playwright, sync_playwright
+from playwright.sync_api import BrowserContext, Page, Playwright, ViewportSize, sync_playwright
 
 from ..config import Settings
 
@@ -23,14 +23,14 @@ class BrowserSession:
     page: Page
 
     @classmethod
-    def launch(cls, settings: Settings) -> BrowserSession:
+    def launch(cls, settings: Settings, viewport: ViewportSize | None = None) -> BrowserSession:
         playwright = sync_playwright().start()
         try:
             context = playwright.chromium.launch_persistent_context(
                 user_data_dir=str(settings.profile_dir / "chromium"),
                 headless=settings.headless,
                 user_agent=_USER_AGENT,
-                viewport={"width": 1280, "height": 800},
+                viewport=viewport or ViewportSize(width=1280, height=800),
                 args=["--disable-blink-features=AutomationControlled"],
             )
         except Exception:

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, ViewportSize
 
 from .config import Settings
 from .errors import RunnerError
@@ -76,7 +76,10 @@ def _execute(
 ) -> tuple[str | None, str | None]:
     credentials = CredentialStore(settings.credentials_store) if job.auth is not None else None
     try:
-        session = BrowserSession.launch(settings)
+        session = BrowserSession.launch(
+            settings,
+            viewport=ViewportSize(width=job.viewport_width, height=job.viewport_height),
+        )
     except Exception as exc:
         raise RunnerError(f"browser session failed to start: {exc}") from exc
     mask_selectors = job.auth.mask_selectors if job.auth is not None else []
