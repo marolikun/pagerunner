@@ -1,0 +1,74 @@
+# PageRunner overlay / cookie-banner selector library
+# ===================================================
+# One Playwright/CSS selector per line. Loaded on EVERY job in addition to the built-in
+# list in src/pagerunner/executor/overlays.py (BUILTIN_ACCEPT_ALL_SELECTORS).
+#
+# Extend this file freely with typical formulations you encounter ("Akzeptieren und weiter",
+# "Weiter mit Werbung", ...). On the Pi this file lives at /opt/pagerunner/data/overlay_selectors.txt
+# (editable install, updated via `git pull`).
+#
+# The runner ALSO learns by itself: whenever an overlay/cookie button is clicked successfully,
+# the used selector is appended to the learned file
+#   default: /var/lib/pagerunner/state/learned_overlay_selectors.txt
+#   override: PAGE_RUNNER_LEARNED_SELECTORS_FILE in /etc/pagerunner/env
+# and from then on it is part of the library for all future jobs (survives restarts, not git).
+#
+# Lines starting with "# " (hash + space) are comments — plain "#..." lines are CSS id
+# selectors. Blank lines are ignored. Duplicates are removed.
+
+# --- Common CMP accept-all buttons (ids / data-testids / aria-labels) ---
+#onetrust-accept-btn-handler
+button[data-testid='uc-accept-all-button']
+#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll
+#didomi-notice-agree-button
+button[aria-label*='accept all' i]
+button[aria-label*='alle akzeptieren' i]
+button[aria-label*='alle zulassen' i]
+#trustarc-banner .trustarc-accept-button
+#qc-cmp2-container button[mode='primary']
+button[data-testid='accept-all-cookies']
+
+# --- German accept-all texts ---
+button:has-text('Alle akzeptieren')
+a:has-text('Alle akzeptieren')
+button:has-text('Alle zulassen')
+button:has-text('Alle Cookies akzeptieren')
+button:has-text('Zustimmen')
+button:has-text('Zustimmen und weiter')
+button:has-text('Einverstanden')
+button:has-text('Akzeptieren')
+a:has-text('Akzeptieren')
+button:has-text('Akzeptieren und weiter')
+a:has-text('Akzeptieren und weiter')
+[role='button']:has-text('Akzeptieren und weiter')
+
+# --- German paywall/consent overlays (free path = accept-equivalent) ---
+button:has-text('Weiter mit Werbung')
+a:has-text('Weiter mit Werbung')
+[role='button']:has-text('Weiter mit Werbung')
+button:has-text('Mit Werbung fortfahren')
+a:has-text('Mit Werbung fortfahren')
+button:has-text('Weiter ohne Abo')
+a:has-text('Weiter ohne Abo')
+button:has-text('Kostenlos weiterlesen')
+a:has-text('Kostenlos weiterlesen')
+button:has-text('Gratis weiterlesen')
+a:has-text('Gratis weiterlesen')
+
+# --- English accept-all texts ---
+button:has-text('Accept all')
+a:has-text('Accept all')
+button:has-text('Accept all cookies')
+button:has-text('Agree to all')
+button:has-text('I agree')
+a:has-text('I agree')
+button:has-text('Accept and continue')
+button:has-text('Agree and continue')
+
+# --- English paywall/consent overlays (free path) ---
+button:has-text('Continue with ads')
+a:has-text('Continue with ads')
+button:has-text('Continue for free')
+a:has-text('Continue for free')
+button:has-text('Read for free')
+a:has-text('Read for free')

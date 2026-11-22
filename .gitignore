@@ -14,7 +14,7 @@ venv/
 # Local runtime data (browser profile, value store, artifacts, logs) — never commit
 .env
 .env.*
-data/
+data/*
 # ...except the shipped overlay/cookie-banner selector library (seed for the auto-accept)
 !data/overlay_selectors.txt
 artifacts/
