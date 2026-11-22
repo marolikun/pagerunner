@@ -26,9 +26,11 @@ from .login import run_login
 _FIELD_WAIT_S = 15.0
 _COOKIE_BANNER_WAIT_S = 5.0
 
-# Built-in accept-all candidates for common CMPs (OneTrust, Usercentrics, Cookiebot, Didomi,
-# TrustArc, Quantcast, Sourcepoint) plus German/English accept-all button texts. Matched as
-# one combined locator, first visible wins. Best-effort: never fails the job when absent.
+# Built-in accept-all candidates: common CMPs (OneTrust, Usercentrics, Cookiebot, Didomi,
+# TrustArc, Quantcast, Sourcepoint), German/English accept-all button texts, AND
+# paywall/consent overlays on news sites ("Weiter mit Werbung" vs. Abo — the free path is
+# the accept-equivalent there). Matched as one combined locator across frames, first visible
+# wins. Best-effort: never fails the job when absent.
 _ACCEPT_ALL_SELECTORS = (
     "#onetrust-accept-btn-handler",
     "button[data-testid='uc-accept-all-button']",
@@ -43,6 +45,19 @@ _ACCEPT_ALL_SELECTORS = (
     "a:has-text('Accept all')",
     "button:has-text('Zustimmen')",
     "button:has-text('Einverstanden')",
+    "button:has-text('Weiter mit Werbung')",
+    "a:has-text('Weiter mit Werbung')",
+    "[role='button']:has-text('Weiter mit Werbung')",
+    "button:has-text('Mit Werbung fortfahren')",
+    "a:has-text('Mit Werbung fortfahren')",
+    "button:has-text('Weiter ohne Abo')",
+    "a:has-text('Weiter ohne Abo')",
+    "button:has-text('Akzeptieren und weiter')",
+    "a:has-text('Akzeptieren und weiter')",
+    "button:has-text('Continue with ads')",
+    "a:has-text('Continue with ads')",
+    "button:has-text('Continue for free')",
+    "button:has-text('Accept and continue')",
 )
 _CAPTCHA_WAIT_S = 10.0
 _CHALLENGE_WAIT_S = 8.0

@@ -89,7 +89,9 @@ def test_screenshot_job_dispatches_to_run_screenshot(
             pass
 
     monkeypatch.setattr(
-        runner_mod.BrowserSession, "launch", classmethod(lambda cls, s: _FakeSession())
+        runner_mod.BrowserSession,
+        "launch",
+        classmethod(lambda cls, s, viewport=None: _FakeSession()),
     )
 
     def _fake_run_screenshot(page: object, job: object, store: object, rng: object) -> None:
@@ -142,3 +144,38 @@ def test_capture_screenshot_uses_job_options(settings: Settings) -> None:
     assert captured["full_page"] is False
     assert captured["type"] == "jpeg"
     assert captured["quality"] == 55
+
+
+def test_launch_receives_job_viewport(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    import pagerunner.runner as runner_mod
+
+    seen: dict[str, object] = {}
+
+    class _FakeSession:
+        def __init__(self) -> None:
+            import types
+
+            self.page = types.SimpleNamespace(
+                url="https://example.com/", screenshot=lambda **k: None
+            )
+
+        def close(self) -> None:
+            pass
+
+    def _fake_launch(cls: type, s: Settings, viewport: object = None) -> _FakeSession:
+        seen["viewport"] = viewport
+        return _FakeSession()
+
+    monkeypatch.setattr(runner_mod.BrowserSession, "launch", classmethod(_fake_launch))
+    monkeypatch.setattr(runner_mod, "run_screenshot", lambda page, job, store, rng: None)
+    raw = {
+        "job_id": "vp-unit",
+        "type": "screenshot",
+        "url": "https://example.com",
+        "viewport_width": 640,
+        "viewport_height": 400,
+        "timeout_s": 10,
+    }
+    result = run_job(raw, settings, store=None, rng=random.Random(1))
+    assert seen["viewport"] == {"width": 640, "height": 400}
+    assert result.status == "success"

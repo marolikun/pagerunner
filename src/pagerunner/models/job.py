@@ -52,6 +52,9 @@ class Job(BaseModel):
     full_page: bool = True
     image_format: Literal["png", "jpeg"] = "png"
     image_quality: int = Field(default=80, ge=1, le=100)
+    # Browser viewport; smaller viewports produce much smaller screenshots.
+    viewport_width: int = Field(default=1280, ge=320, le=3840)
+    viewport_height: int = Field(default=800, ge=240, le=2160)
 
     @model_validator(mode="after")
     def require_action_and_signal(self) -> Self:

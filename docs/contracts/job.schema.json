@@ -280,6 +280,20 @@
       "minimum": 1,
       "title": "Image Quality",
       "type": "integer"
+    },
+    "viewport_width": {
+      "default": 1280,
+      "maximum": 3840,
+      "minimum": 320,
+      "title": "Viewport Width",
+      "type": "integer"
+    },
+    "viewport_height": {
+      "default": 800,
+      "maximum": 2160,
+      "minimum": 240,
+      "title": "Viewport Height",
+      "type": "integer"
     }
   },
   "required": [

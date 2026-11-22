@@ -88,10 +88,12 @@ Job types (`type` field, see `contracts/job.schema.json`): `form_submit` (fields
 success signal; optional `auth` login block under stage C2) and `screenshot` (navigate to `url`,
 capture a screenshot — no form steps, no success signal, no auth). Both accept cookie banners
 automatically by default (`accept_cookies=true`): if no explicit `cookie_banner_selector` is set,
-a built-in accept-all selector list (OneTrust/Usercentrics/Cookiebot/Didomi + German/English
-accept-all button texts) is tried, best-effort. Screenshot jobs also wait briefly for network
+a built-in accept-all selector list (common CMPs + German/English accept-all texts +
+paywall overlays like „Weiter mit Werbung“ / „Continue with ads“) is tried across all frames,
+best-effort. Screenshot jobs also wait briefly for network
 idle after accepting, and support `full_page=false` + `image_format="jpeg"`/`image_quality`
-for small evidence payloads. Example: `examples/job_screenshot.json`.
+for small evidence payloads; `viewport_width`/`viewport_height` shrink the browser window
+(→ much smaller screenshots). Example: `examples/job_screenshot.json`.
 
 ## `GET {base}/jobs/next` — fetch next job
 

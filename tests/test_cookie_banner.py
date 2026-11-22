@@ -87,3 +87,17 @@ def test_accept_cookies_frame_budget_exhausted_is_silent() -> None:
 
     _accept_cookies(page, _job(), random.Random(1))  # must not raise
     locator.click.assert_not_called()
+
+
+def test_paywall_overlay_texts_are_in_builtin_list() -> None:
+    joined = ", ".join(_ACCEPT_ALL_SELECTORS)
+    for text in (
+        "Weiter mit Werbung",
+        "Mit Werbung fortfahren",
+        "Weiter ohne Abo",
+        "Akzeptieren und weiter",
+        "Continue with ads",
+        "Continue for free",
+        "Accept and continue",
+    ):
+        assert text in joined

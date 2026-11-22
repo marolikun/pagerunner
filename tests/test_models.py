@@ -100,3 +100,13 @@ def test_accept_cookies_defaults_to_true() -> None:
     assert Job.model_validate({"job_id": "c-1", **base}).accept_cookies is True
     raw2 = {"job_id": "c-2", "accept_cookies": False, **base}
     assert Job.model_validate(raw2).accept_cookies is False
+
+
+def test_viewport_defaults_and_override() -> None:
+    base = {"job_id": "vp-1", "type": "screenshot", "url": "https://example.com"}
+    job = Job.model_validate(base)
+    assert (job.viewport_width, job.viewport_height) == (1280, 800)
+    job2 = Job.model_validate(
+        {**base, "job_id": "vp-2", "viewport_width": 640, "viewport_height": 400}
+    )
+    assert (job2.viewport_width, job2.viewport_height) == (640, 400)
