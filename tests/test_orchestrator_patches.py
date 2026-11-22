@@ -54,3 +54,12 @@ def test_connector_openapi_spec_exposes_intake_tools_only() -> None:
     assert "/api/jobs/next" not in spec["paths"]
     assert "/api/results" not in spec["paths"]
     assert spec["servers"][0]["url"].endswith(".apps.mistral.run/api")
+
+
+def test_chunked_readback_patch_extends_result_route() -> None:
+    text = (PATCHES / "orchestrator-result-readback-chunked.patch").read_text(encoding="utf-8")
+    assert "route.py" in text
+    assert "screenshot_parts" in text and "part_size" in text
+    spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+    params = [p["name"] for p in spec["paths"]["/api/intake/results/{job_id}"]["get"]["parameters"]]
+    assert {"job_id", "screenshot", "part", "part_size"} <= set(params)
