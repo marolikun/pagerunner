@@ -108,3 +108,27 @@ def test_auth_block_requires_success_signal() -> None:
     raw["auth"].pop("success_url_contains")
     with pytest.raises(JobRejected):
         validate_job(raw, allow_login=True)
+
+
+def test_screenshot_job_allowed_for_public_https() -> None:
+    job = validate_job(
+        {"job_id": "shot-9", "type": "screenshot", "url": "https://rp-online.de"},
+        allow_login=True,
+        allowed_hosts=["*"],
+    )
+    assert job.type == "screenshot"
+
+
+def test_screenshot_job_still_blocked_for_banking() -> None:
+    with pytest.raises(JobRejected) as excinfo:
+        validate_job(
+            {"job_id": "shot-10", "type": "screenshot", "url": "https://bank.example/payment"},
+            allow_login=True,
+            allowed_hosts=["*"],
+        )
+    assert "stage C1" in str(excinfo.value)
+
+
+def test_screenshot_job_plain_http_rejected_for_public_host() -> None:
+    with pytest.raises(JobRejected):
+        validate_job({"job_id": "shot-11", "type": "screenshot", "url": "http://example.com"})

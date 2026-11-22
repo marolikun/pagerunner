@@ -152,8 +152,11 @@
       "type": "string"
     },
     "type": {
-      "const": "form_submit",
       "default": "form_submit",
+      "enum": [
+        "form_submit",
+        "screenshot"
+      ],
       "title": "Type",
       "type": "string"
     },

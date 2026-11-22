@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from pagerunner.config import Settings
 from pagerunner.errors import SelectorNotFound, StageBRequired
 from pagerunner.runner import _failure_result, run_job
@@ -66,3 +68,47 @@ def test_failure_result_maps_stage_b_taxonomies() -> None:
     assert result.status == "stage_b_required"
     assert result.error is not None
     assert result.error.taxonomy == "stage_b_required"
+
+
+def test_screenshot_job_dispatches_to_run_screenshot(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings, store: ProfileStore, rng: random.Random
+) -> None:
+    import types
+
+    import pagerunner.runner as runner_mod
+
+    calls: dict[str, str] = {}
+
+    class _FakeSession:
+        def __init__(self) -> None:
+            self.page = types.SimpleNamespace(
+                url="https://example.com/", screenshot=lambda **kwargs: None
+            )
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(
+        runner_mod.BrowserSession, "launch", classmethod(lambda cls, s: _FakeSession())
+    )
+
+    def _fake_run_screenshot(page: object, job: object, store: object, rng: object) -> None:
+        calls["job_id"] = job.job_id  # type: ignore[attr-defined]
+
+    monkeypatch.setattr(runner_mod, "run_screenshot", _fake_run_screenshot)
+
+    def _no_form_submit(*args: object, **kwargs: object) -> None:
+        raise AssertionError("must not run form_submit for a screenshot job")
+
+    monkeypatch.setattr(runner_mod, "run_form_submit", _no_form_submit)
+
+    raw = {
+        "job_id": "shot-unit",
+        "type": "screenshot",
+        "url": "https://example.com",
+        "timeout_s": 10,
+    }
+    result = run_job(raw, settings, store=store, rng=rng)
+    assert calls.get("job_id") == "shot-unit"
+    assert result.status == "success"
+    assert result.final_url == "https://example.com/"
