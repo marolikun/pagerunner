@@ -191,6 +191,11 @@
       "default": null,
       "title": "Cookie Banner Selector"
     },
+    "accept_cookies": {
+      "default": true,
+      "title": "Accept Cookies",
+      "type": "boolean"
+    },
     "fields": {
       "items": {
         "$ref": "#/$defs/FormField"

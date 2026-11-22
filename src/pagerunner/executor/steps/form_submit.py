@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import random
 import time
 
@@ -24,6 +25,25 @@ from .login import run_login
 
 _FIELD_WAIT_S = 15.0
 _COOKIE_BANNER_WAIT_S = 5.0
+
+# Built-in accept-all candidates for common CMPs (OneTrust, Usercentrics, Cookiebot, Didomi,
+# TrustArc, Quantcast, Sourcepoint) plus German/English accept-all button texts. Matched as
+# one combined locator, first visible wins. Best-effort: never fails the job when absent.
+_ACCEPT_ALL_SELECTORS = (
+    "#onetrust-accept-btn-handler",
+    "button[data-testid='uc-accept-all-button']",
+    "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll",
+    "#didomi-notice-agree-button",
+    "button[aria-label*='accept all' i]",
+    "button:has-text('Alle akzeptieren')",
+    "button:has-text('Alle zulassen')",
+    "button:has-text('Accept all')",
+    "button:has-text('Agree to all')",
+    "a:has-text('Alle akzeptieren')",
+    "a:has-text('Accept all')",
+    "button:has-text('Zustimmen')",
+    "button:has-text('Einverstanden')",
+)
 _CAPTCHA_WAIT_S = 10.0
 _CHALLENGE_WAIT_S = 8.0
 
@@ -68,14 +88,20 @@ def _navigate(page: Page, job: Job) -> None:
 
 
 def _accept_cookies(page: Page, job: Job, rng: random.Random) -> None:
-    if not job.cookie_banner_selector:
+    selectors: tuple[str, ...]
+    if job.cookie_banner_selector:
+        selectors = (job.cookie_banner_selector,)
+    elif job.accept_cookies:
+        selectors = _ACCEPT_ALL_SELECTORS
+    else:
         return
-    locator = page.locator(job.cookie_banner_selector)
+    locator = page.locator(", ".join(selectors)).first
     try:
         locator.wait_for(state="visible", timeout=_COOKIE_BANNER_WAIT_S * 1000)
     except PlaywrightTimeoutError:
         return
-    locator.click()
+    with contextlib.suppress(PlaywrightError):
+        locator.click()
     human_pause(rng)
 
 

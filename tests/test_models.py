@@ -93,3 +93,10 @@ def test_screenshot_job_accepts_viewport_jpeg_options() -> None:
     }
     job = Job.model_validate(raw)
     assert job.full_page is False and job.image_format == "jpeg" and job.image_quality == 60
+
+
+def test_accept_cookies_defaults_to_true() -> None:
+    base = {"type": "screenshot", "url": "https://example.com"}
+    assert Job.model_validate({"job_id": "c-1", **base}).accept_cookies is True
+    raw2 = {"job_id": "c-2", "accept_cookies": False, **base}
+    assert Job.model_validate(raw2).accept_cookies is False

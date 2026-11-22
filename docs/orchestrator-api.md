@@ -86,8 +86,12 @@ Same gateway-only auth as the intake route. Returns the newest stored result for
 
 Job types (`type` field, see `contracts/job.schema.json`): `form_submit` (fields + submit +
 success signal; optional `auth` login block under stage C2) and `screenshot` (navigate to `url`,
-optional `cookie_banner_selector`, capture a full-page screenshot — no form steps, no success
-signal, no auth). Example: `examples/job_screenshot.json`.
+capture a screenshot — no form steps, no success signal, no auth). Both accept cookie banners
+automatically by default (`accept_cookies=true`): if no explicit `cookie_banner_selector` is set,
+a built-in accept-all selector list (OneTrust/Usercentrics/Cookiebot/Didomi + German/English
+accept-all button texts) is tried, best-effort. Screenshot jobs also wait briefly for network
+idle after accepting, and support `full_page=false` + `image_format="jpeg"`/`image_quality`
+for small evidence payloads. Example: `examples/job_screenshot.json`.
 
 ## `GET {base}/jobs/next` — fetch next job
 
