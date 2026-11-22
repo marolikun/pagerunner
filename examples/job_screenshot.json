@@ -2,5 +2,8 @@
   "job_id": "screenshot-0001",
   "type": "screenshot",
   "url": "https://example.com",
+  "full_page": false,
+  "image_format": "jpeg",
+  "image_quality": 60,
   "timeout_s": 60
 }
