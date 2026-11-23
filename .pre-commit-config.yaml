@@ -17,7 +17,10 @@ repos:
       - id: check-json
       - id: check-toml
       - id: detect-private-key
+      # v6 exits 2 when no AWS credential files exist on the machine (e.g. sandbox/Pi):
+      # allow that case; the env-var/file secret check still runs when keys are present.
       - id: detect-aws-credentials
+        args: [--allow-missing-credentials]
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v2.4.1
     hooks:
