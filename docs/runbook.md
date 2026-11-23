@@ -54,6 +54,22 @@ sudo chmod 700 /var/lib/pagerunner/profile
 sudo chmod 600 /var/lib/pagerunner/profile/values.json
 ```
 
+Comfortable alternative (interactive, no echo, value never printed/logged — same pattern as
+`credentials set`; the env file is root-only, so pass it explicitly):
+
+```bash
+sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile set name
+sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile set phone
+sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile list    # names only, never values
+sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile delete phone
+```
+
+Jobs only ever carry the **ref name** (`"value_ref": "name"`) — values never leave the Pi
+(not in chat, not in the job JSON, not in the cloud queue, not in git). If a `value_ref` is
+missing, the job aborts with `profile_value_missing` and no value is leaked. To add a value
+ad-hoc during a chat session: add it on the Pi with `profile set <ref>`, then re-run the job —
+never type the value into the chat.
+
 ## 3b. Credentials for login jobs (stage C2, opt-in)
 
 ```bash
