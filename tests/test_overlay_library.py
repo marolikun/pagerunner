@@ -31,7 +31,9 @@ def _job(**kw: Any) -> Job:
 
 def _page_with_locator(locator: MagicMock) -> MagicMock:
     frame = MagicMock()
-    frame.locator.return_value.first = locator
+    chain = frame.locator.return_value
+    chain.first = locator
+    chain.filter.return_value.first = locator  # code uses locator(...).filter(visible=True).first
     page = MagicMock()
     page.frames = [frame]
     return page
@@ -117,7 +119,12 @@ def test_text_selector_from_element() -> None:
         == "button:has-text('Akzeptieren und weiter')"
     )
     assert text_selector_from_element("a", "Accept all") == "a:has-text('Accept all')"
-    assert text_selector_from_element("div", "x") is None  # only button/a
+    # custom elements (tag contains '-') are learnable too — piercing makes them clickable
+    assert (
+        text_selector_from_element("custom-button", "Akzeptieren und weiter")
+        == "custom-button:has-text('Akzeptieren und weiter')"
+    )
+    assert text_selector_from_element("div", "x") is None  # only button/a/custom elements
     assert text_selector_from_element("button", "") is None
     assert text_selector_from_element("button", "x" * 100) is None  # too long
     assert text_selector_from_element("button", "it's") is None  # quote would break CSS
@@ -161,9 +168,22 @@ def test_accept_cookies_without_library_keeps_plain_builtin_behavior(tmp_path: P
     locator = MagicMock()
     page = _page_with_locator(locator)
     _accept_cookies(page, _job(), random.Random(1))  # no library -> builtin list, no learning
-    assert page.frames[0].locator.call_args[0][0] == ", ".join(_ACCEPT_ALL_SELECTORS)
+    used = page.frames[0].locator.call_args[0][0]
+    assert used.startswith(", ".join(_ACCEPT_ALL_SELECTORS) + ", ")
     locator.click.assert_called_once()
     locator.evaluate.assert_not_called()
+
+
+def test_accept_cookies_appends_shadow_piercing_variants(tmp_path: Path) -> None:
+    lib_file = _write(tmp_path / "lib.txt", ["#consentAccept"])
+    library = OverlayLibrary(files=(lib_file,), learned_file=tmp_path / "learned.txt")
+    locator = MagicMock()
+    page = _page_with_locator(locator)
+    _accept_cookies(page, _job(), random.Random(1), library=library)
+    used = page.frames[0].locator.call_args[0][0]
+    # library entry present, plus its piercing variant for shadow-DOM hosts
+    assert "#consentAccept" in used
+    assert "#consentAccept :is(button, a, [role='button']" in used
 
 
 def test_accept_cookies_uses_library_selectors(tmp_path: Path) -> None:

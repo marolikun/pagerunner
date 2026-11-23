@@ -38,6 +38,10 @@ _COOKIE_BANNER_WAIT_S = 5.0
 # and are extended at runtime by the overlay selector library (repo data/overlay_selectors.txt
 # + the learned file on the Pi). Alias kept for backward compatibility.
 _ACCEPT_ALL_SELECTORS = BUILTIN_ACCEPT_ALL_SELECTORS
+# Appended to every overlay selector as an alternative: web components (custom elements)
+# often render a zero-size host with the real button inside the shadow root — Playwright's
+# css engine pierces open shadow roots, so "<host> :is(button, ...)" finds the inner button.
+_SHADOW_PIERCE_SUFFIX = " :is(button, a, [role='button'], [class*='button'], [class*='btn'])"
 _CAPTCHA_WAIT_S = 10.0
 _CHALLENGE_WAIT_S = 8.0
 
@@ -91,7 +95,9 @@ def _accept_cookies(
     """Click an accept-all cookie/overlay button, searching the main frame AND all child
     frames (many CMPs render the banner inside an iframe, which page.locator does not cross).
     Selectors come from the overlay library (built-ins + repo file + learned file on the Pi)
-    unless the job sets an explicit cookie_banner_selector, which always wins.
+    unless the job sets an explicit cookie_banner_selector, which always wins. Each selector
+    is also tried in a shadow-piercing variant (for web-component hosts whose real button
+    lives inside the shadow root, e.g. rp-online.de's <custom-button id="consentAccept">).
     Best-effort with one shared time budget: no banner anywhere -> silent return.
     A successful click is reported back to the library so it can learn the selector."""
     selectors: tuple[str, ...]
@@ -101,13 +107,18 @@ def _accept_cookies(
         selectors = library.selectors() if library is not None else _ACCEPT_ALL_SELECTORS
     else:
         return
-    combined = ", ".join(selectors)
+    combined = ", ".join(
+        [*selectors, *(selector + _SHADOW_PIERCE_SUFFIX for selector in selectors)]
+    )
     deadline = time.monotonic() + _COOKIE_BANNER_WAIT_S
     for frame in page.frames:
         remaining_ms = int(max(0.0, deadline - time.monotonic()) * 1000)
         if remaining_ms <= 0:
             return
-        locator = frame.locator(combined).first
+        # filter(visible=True) is essential: .first alone would pick a zero-size web-component
+        # host (attached but invisible) that appears earlier in DOM order than the real,
+        # visible button inside its shadow root.
+        locator = frame.locator(combined).filter(visible=True).first
         try:
             locator.wait_for(state="visible", timeout=remaining_ms)
         except PlaywrightTimeoutError:
