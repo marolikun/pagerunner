@@ -16,7 +16,9 @@ def _job(**kw: Any) -> Job:
 
 def _page_with_locator(locator: MagicMock) -> MagicMock:
     frame = MagicMock()
-    frame.locator.return_value.first = locator
+    chain = frame.locator.return_value
+    chain.first = locator
+    chain.filter.return_value.first = locator  # code uses locator(...).filter(visible=True).first
     page = MagicMock()
     page.frames = [frame]
     return page
@@ -27,7 +29,10 @@ def test_accept_cookies_uses_builtin_list_and_clicks() -> None:
     page = _page_with_locator(locator)
     _accept_cookies(page, _job(), random.Random(1))
     selector = page.frames[0].locator.call_args[0][0]
-    assert selector == ", ".join(_ACCEPT_ALL_SELECTORS)
+    # built-ins first, then the shadow-piercing variant of each built-in
+    builtin_join = ", ".join(_ACCEPT_ALL_SELECTORS)
+    assert selector.startswith(builtin_join + ", ")
+    assert _ACCEPT_ALL_SELECTORS[0] + " :is(" in selector
     locator.wait_for.assert_called_once()
     locator.click.assert_called_once()
 
@@ -36,7 +41,8 @@ def test_accept_cookies_explicit_selector_wins() -> None:
     locator = MagicMock()
     page = _page_with_locator(locator)
     _accept_cookies(page, _job(cookie_banner_selector="#my-accept"), random.Random(1))
-    assert page.frames[0].locator.call_args[0][0] == "#my-accept"
+    used = page.frames[0].locator.call_args[0][0]
+    assert used.startswith("#my-accept, #my-accept :is(")
     locator.click.assert_called_once()
 
 
@@ -64,8 +70,10 @@ def test_accept_cookies_searches_iframes_too() -> None:
     iframe_locator = MagicMock()
     main_frame = MagicMock()
     main_frame.locator.return_value.first = main_locator
+    main_frame.locator.return_value.filter.return_value.first = main_locator
     iframe = MagicMock()
     iframe.locator.return_value.first = iframe_locator
+    iframe.locator.return_value.filter.return_value.first = iframe_locator
     page = MagicMock()
     page.frames = [main_frame, iframe]
 
@@ -82,6 +90,7 @@ def test_accept_cookies_frame_budget_exhausted_is_silent() -> None:
     locator.wait_for.side_effect = PlaywrightTimeoutError("timeout")
     frame = MagicMock()
     frame.locator.return_value.first = locator
+    frame.locator.return_value.filter.return_value.first = locator
     page = MagicMock()
     page.frames = [frame, frame, frame]
 

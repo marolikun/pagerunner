@@ -72,3 +72,14 @@ button:has-text('Continue for free')
 a:has-text('Continue for free')
 button:has-text('Read for free')
 a:has-text('Read for free')
+
+# --- Web components / shadow DOM (verified live against rp-online.de /info/consent/) ---
+# The host <custom-button> is zero-size; the real button is ".button" inside its shadow root.
+# Playwright's css engine pierces open shadow roots, and the runner appends a piercing
+# variant ("<selector> :is(button, a, [role='button'], [class*='button'], ...)") to every
+# selector automatically — these explicit entries are belt and braces.
+#consentAccept
+#consentAccept .button
+custom-button:has-text('Akzeptieren und weiter') .button
+custom-button:has-text('Weiter mit Werbung') .button
+[data-consent-button][title*='akzeptieren' i] .button

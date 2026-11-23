@@ -44,6 +44,14 @@ BUILTIN_ACCEPT_ALL_SELECTORS: tuple[str, ...] = (
     "a:has-text('Continue with ads')",
     "button:has-text('Continue for free')",
     "button:has-text('Accept and continue')",
+    # Web-component hosts (custom elements like <custom-button>): the host itself is often
+    # zero-size while the real button lives in its shadow root. _accept_cookies appends a
+    # piercing variant ("<host> :is(button, a, [role='button'], [class*='button'], ...)") to
+    # every selector, so these host-level entries become clickable too.
+    "custom-button:has-text('Alle akzeptieren')",
+    "custom-button:has-text('Akzeptieren und weiter')",
+    "custom-button:has-text('Weiter mit Werbung')",
+    "[data-consent-button][title*='akzeptieren' i]",
 )
 
 # Longest button text we are willing to turn into a learned `tag:has-text('...')` selector.
@@ -82,10 +90,14 @@ def read_selector_file(path: Path | None) -> list[str]:
 
 def text_selector_from_element(tag: object, text: object) -> str | None:
     """Build a stable ``tag:has-text('...')`` selector from a clicked overlay element, or
-    None when the element has no usable short text (avoids learning noise)."""
+    None when the element has no usable short text (avoids learning noise). Besides
+    button/a, custom elements (tag contains '-', e.g. custom-button) are allowed — their
+    host-level selector is made clickable via the shadow-piercing fallback."""
     tag_str = str(tag or "").strip().lower()
     text_str = str(text or "").strip()
-    if tag_str not in {"button", "a"} or not text_str:
+    if not text_str:
+        return None
+    if tag_str not in {"button", "a"} and "-" not in tag_str:
         return None
     if len(text_str) > _MAX_LEARNED_TEXT_LEN or "'" in text_str or '"' in text_str:
         return None
