@@ -47,3 +47,37 @@ def test_credentials_set_uses_getpass_and_never_prints_value(
     assert main(["credentials", "set", "router"]) == 0
     assert "pw-123" not in capsys.readouterr().out
     assert CredentialStore(store_path).get("router").password == "pw-123"
+
+
+def test_result_log_extra_includes_outcome_fields() -> None:
+    from datetime import UTC, datetime
+
+    from pagerunner.__main__ import _result_log_extra
+    from pagerunner.models.result import ErrorPayload, Result
+
+    ok = Result(
+        job_id="j-ok",
+        status="success",
+        final_url="https://rp-online.de/",
+        screenshot="/var/lib/pagerunner/artifacts/j-ok.jpg",
+        started_at=datetime.now(UTC),
+        finished_at=datetime.now(UTC),
+    )
+    extra = _result_log_extra(ok)
+    assert extra == {
+        "job_id": "j-ok",
+        "status": "success",
+        "final_url": "https://rp-online.de/",
+        "screenshot": "/var/lib/pagerunner/artifacts/j-ok.jpg",
+    }
+    failed = Result(
+        job_id="j-bad",
+        status="failed",
+        error=ErrorPayload(taxonomy="timeout", message="nav timed out", job_id="j-bad", details={}),
+        started_at=datetime.now(UTC),
+        finished_at=datetime.now(UTC),
+    )
+    extra = _result_log_extra(failed)
+    assert extra["status"] == "failed"
+    assert extra["error"] == "nav timed out"
+    assert extra["final_url"] is None

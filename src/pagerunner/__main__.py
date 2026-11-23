@@ -112,6 +112,20 @@ def _flush_outbox(settings: Settings, outbox: ResultOutbox, state: HealthState) 
         state.outbox_pending = len(outbox.pending())
 
 
+def _result_log_extra(result: Result) -> dict[str, Any]:
+    """Structured log fields for the terminal job log line — includes final_url/screenshot so
+    the outcome is fully visible via journalctl on the Pi (no cloud read-back needed)."""
+    extra: dict[str, Any] = {
+        "job_id": result.job_id,
+        "status": result.status,
+        "final_url": result.final_url,
+        "screenshot": result.screenshot,
+    }
+    if result.error is not None:
+        extra["error"] = result.error.message
+    return extra
+
+
 def _run_daemon(settings: Settings) -> int:
     state = HealthState()
     health = HealthServer(settings, state)
@@ -160,10 +174,10 @@ def _run_daemon(settings: Settings) -> int:
             _flush_outbox(settings, outbox, state)
             if result.error is not None:
                 logger.warning(
-                    "job finished with %s", result.error.taxonomy, extra={"job_id": result.job_id}
+                    "job finished with %s", result.error.taxonomy, extra=_result_log_extra(result)
                 )
             else:
-                logger.info("job succeeded", extra={"job_id": result.job_id})
+                logger.info("job succeeded", extra=_result_log_extra(result))
     finally:
         health.stop()
     logger.info("pagerunner stopped")
