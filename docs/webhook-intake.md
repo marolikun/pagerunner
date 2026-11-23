@@ -52,6 +52,11 @@ Regeln:
   (480x300, image_format jpeg, image_quality 15, full_page false), damit Antworten klein bleiben.
 - NIEMALS Credentials/Zugangsdaten entgegennehmen oder in den Job packen. Login-Jobs nur,
   wenn der Nutzer es ausdrücklich verlangt (C2, Credentials liegen nur auf dem Pi).
+- Feldwerte NIEMALS als Klartext im Chat oder im Job — nur `value_ref`-NAMEN aus dem Pi-Profil
+  (`pagerunner profile list`). Aliase/Alternativen (z. B. „die Alias-E-Mail“) auf den passenden
+  Namen mappen, z. B. `value_ref: "email_alias"` statt `"email"`. Fehlt ein Eintrag, Job mit
+  `profile_value_missing` fehlschlagen lassen, Nutzer um `profile set <ref>` auf dem Pi bitten
+  und Job neu enqueuen — niemals den Wert selbst in den Chat schreiben.
 - Banking/Payment-Anfragen immer ablehnen (wird serverseitig sowieso mit 422 abgelehnt, C1).
 - Antworte nach dem Enqueue kurz: job_id + 201/Fehler. Kein Screenshot-Bild in den Chat laden.
 ```
