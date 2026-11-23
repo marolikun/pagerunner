@@ -41,6 +41,12 @@ class Settings:
     outbox_dir: Path = field(default_factory=_default_outbox_dir)
     state_dir: Path = field(default_factory=_default_state_dir)
     credentials_store: Path = field(default_factory=_default_credentials_store)
+    # Extra overlay/cookie-banner selector library file; None = use the repo-shipped
+    # data/overlay_selectors.txt when present.
+    overlay_library_file: Path | None = None
+    # Where the runner persists selectors it learns at runtime (self-learning overlay
+    # library); None = <state_dir>/learned_overlay_selectors.txt.
+    learned_selectors_file: Path | None = None
     allow_login_jobs: bool = False
     allowed_hosts: list[str] = field(default_factory=lambda: ["*"])
     headless: bool = False
@@ -96,6 +102,16 @@ def load_settings(
         credentials_store=Path(
             get("PAGE_RUNNER_CREDENTIALS_STORE", str(_default_credentials_store()))
         ).expanduser(),
+        overlay_library_file=(
+            Path(get("PAGE_RUNNER_OVERLAY_LIBRARY_FILE", "")).expanduser()
+            if get("PAGE_RUNNER_OVERLAY_LIBRARY_FILE", "")
+            else None
+        ),
+        learned_selectors_file=(
+            Path(get("PAGE_RUNNER_LEARNED_SELECTORS_FILE", "")).expanduser()
+            if get("PAGE_RUNNER_LEARNED_SELECTORS_FILE", "")
+            else None
+        ),
         allow_login_jobs=_parse_bool(get("PAGE_RUNNER_ALLOW_LOGIN_JOBS", "false")),
         allowed_hosts=[
             entry.strip().lower()

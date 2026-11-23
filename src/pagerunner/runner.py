@@ -13,6 +13,7 @@ from playwright.sync_api import Page, ViewportSize
 from .config import Settings
 from .errors import RunnerError
 from .executor.browser import BrowserSession
+from .executor.overlays import OverlayLibrary
 from .executor.steps.form_submit import run_form_submit
 from .executor.steps.screenshot import run_screenshot
 from .inbound.validator import validate_job
@@ -83,11 +84,12 @@ def _execute(
     except Exception as exc:
         raise RunnerError(f"browser session failed to start: {exc}") from exc
     mask_selectors = job.auth.mask_selectors if job.auth is not None else []
+    library = OverlayLibrary.from_settings(settings)
     try:
         if job.type == "screenshot":
-            run_screenshot(session.page, job, store, rng)
+            run_screenshot(session.page, job, store, rng, library=library)
         else:
-            run_form_submit(session.page, job, store, rng, credentials=credentials)
+            run_form_submit(session.page, job, store, rng, credentials=credentials, library=library)
         screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)
         return session.page.url, screenshot
     except RunnerError as exc:

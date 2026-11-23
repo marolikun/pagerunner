@@ -90,7 +90,12 @@ capture a screenshot — no form steps, no success signal, no auth). Both accept
 automatically by default (`accept_cookies=true`): if no explicit `cookie_banner_selector` is set,
 a built-in accept-all selector list (common CMPs + German/English accept-all texts +
 paywall overlays like „Weiter mit Werbung“ / „Continue with ads“) is tried across all frames,
-best-effort. Screenshot jobs also wait briefly for network
+best-effort. On the runner this list is extensible: the repo-shipped
+`data/overlay_selectors.txt` plus a learned file on the Pi
+(`PAGE_RUNNER_LEARNED_SELECTORS_FILE`, default `<state_dir>/learned_overlay_selectors.txt`)
+are merged in, and every successfully clicked overlay selector is appended there
+(self-learning; see `docs/runbook.md`). An explicit `cookie_banner_selector` always wins and
+is learned too after a successful click. Screenshot jobs also wait briefly for network
 idle after accepting, and support `full_page=false` + `image_format="jpeg"`/`image_quality`
 for small evidence payloads; `viewport_width`/`viewport_height` shrink the browser window
 (→ much smaller screenshots). Example: `examples/job_screenshot.json`.
