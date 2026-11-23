@@ -53,7 +53,13 @@ def test_connector_openapi_spec_exposes_intake_tools_only() -> None:
     # runner-facing routes must stay out of the connector spec (include_in_schema=False)
     assert "/api/jobs/next" not in spec["paths"]
     assert "/api/results" not in spec["paths"]
-    assert spec["servers"][0]["url"].endswith(".apps.mistral.run/api")
+    # The gateway routes /api -> module, and the connector importer concatenates
+    # server URL + path. Paths already start with /api/, so the server URL must be the
+    # app ROOT — with a trailing /api every tool call would hit /api/api/... -> 404.
+    server = spec["servers"][0]["url"]
+    assert server.endswith(".apps.mistral.run"), server
+    assert not server.endswith("/api"), server
+    assert all(path.startswith("/api/") for path in spec["paths"])
 
 
 def test_chunked_readback_patch_extends_result_route() -> None:
