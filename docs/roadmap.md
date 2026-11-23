@@ -26,7 +26,8 @@ ausgehende Verbindungen); Zugangsdaten liegen verschlüsselt nur auf dem Pi.
 | # | Thema | Warum (Nutzen) | Wann |
 | --- | --- | --- | --- |
 | 1 | **Pi in Betrieb genommen** ✅ (installiert, lauffähig) | Läuft bereits; Abnahmetests nach Runbook werden noch einzeln bestätigt | erledigt |
-| 2 | **Anbindung an die Mistral-Cloud** (Job-Queue) | Erst dann kommen Aufträge aus Chat/E-Mail/Slack automatisch auf den Pi. **Entschieden: Option A (Mistral Workflow/App)** — kein eigener Server, Konnektoren inklusive; Abnahme: Vertrag via Contract-Test gegen Staging-Endpunkt (Fallback B: Cloudflare Workers+D1 gratis / Hetzner ~5,49 €/Monat) | als Nächstes |
+| 2 | **Anbindung an die Mistral-Cloud** (Job-Queue) | ✅ erledigt — App `pagerunner-orchestrator` deployed, Pi pollt live, Chat-Intake via Connector funktioniert (PR #22–#29) | erledigt |
+| 2b | **Phase 3: Webhook-Intake** (Slack/E-Mail → Studio-Trigger → Agent mit PiPageRunner-Connector → `POST /api/intake/jobs`) | Jobs kommen ohne manuelles Enqueue auf den Pi; Doku + Prompt-Template: [webhook-intake.md](webhook-intake.md) | als Nächstes (T5) |
 | 3 | **Watchdog: hartes Zeitlimit pro Job** | Ein hängender Job blockiert den Pi nie dauerhaft | nächster Sprint |
 | 3 | **Weitere Formularfelder** (Auswahllisten, Radio, Datum) | Deckt die gängigsten echten Formulare ab | nächster Sprint |
 | 4 | **Eigene Job-Typen** (Monitoring „hat sich was geändert?", Petitionen mit mehreren Schritten) | Der Assistent wird allgemein useful statt nur eine Form | danach |

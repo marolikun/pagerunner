@@ -36,6 +36,25 @@ def test_intake_patch_adds_the_intake_routes() -> None:
     assert "require_runner_key" not in text
 
 
+def test_intake_patch_stays_gateway_only_and_keeps_c1_guard() -> None:
+    # Phase-3 webhook intake (Slack/e-mail via Studio trigger -> agent with connector) must not
+    # weaken the access rule: intake stays gateway-auth-only (dependencies = ()), fail-closed,
+    # and banking/payment URLs are rejected server-side at intake (stage C1).
+    text = INTAKE_PATCH.read_text(encoding="utf-8")
+    assert "dependencies: tuple[params.Depends, ...] = ()" in text
+    assert "stage C1: banking/payment URLs are always rejected" in text
+    for part in ("banking", "online-banking", "payment", "checkout", "bezahlen"):
+        assert part in text
+
+
+def test_webhook_intake_doc_points_at_the_gateway_intake_route() -> None:
+    doc = (REPO / "docs" / "webhook-intake.md").read_text(encoding="utf-8")
+    assert "POST /api/intake/jobs" in doc
+    assert "enqueue_pagerunner_job" in doc
+    assert "PiPageRunner" in doc
+    assert "get_pagerunner_result" in doc
+
+
 def test_readback_patch_adds_result_getter_route() -> None:
     text = READBACK_PATCH.read_text(encoding="utf-8")
     assert "intake/results/[job_id]/route.py" in text
