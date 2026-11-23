@@ -36,6 +36,46 @@ def test_intake_patch_adds_the_intake_routes() -> None:
     assert "require_runner_key" not in text
 
 
+def test_intake_patch_stays_gateway_only_and_keeps_c1_guard() -> None:
+    # Phase-3 webhook intake (Slack/e-mail via Studio trigger -> agent with connector) must not
+    # weaken the access rule: intake stays gateway-auth-only (dependencies = ()), fail-closed,
+    # and banking/payment URLs are rejected server-side at intake (stage C1).
+    text = INTAKE_PATCH.read_text(encoding="utf-8")
+    assert "dependencies: tuple[params.Depends, ...] = ()" in text
+    assert "stage C1: banking/payment URLs are always rejected" in text
+    for part in ("banking", "online-banking", "payment", "checkout", "bezahlen"):
+        assert part in text
+
+
+def test_webhook_intake_doc_points_at_the_gateway_intake_route() -> None:
+    doc = (REPO / "docs" / "webhook-intake.md").read_text(encoding="utf-8")
+    assert "POST /api/intake/jobs" in doc
+    assert "enqueue_pagerunner_job" in doc
+    assert "PiPageRunner" in doc
+    assert "get_pagerunner_result" in doc
+
+
+def test_connector_spec_descriptions_teach_natural_language_usage() -> None:
+    # The chat model only sees the tool descriptions — the "how" (fresh job_id, small
+    # chat-friendly screenshots, 404 = poll again) must live here so a plain natural-language
+    # request ("geh auf rp-online.de, Screenshot zurück") works without technical hints.
+    spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+    post = spec["paths"]["/api/intake/jobs"]["post"]
+    assert "payload" in post["description"]
+    assert "409" in post["description"]  # duplicate job_id -> build a fresh one
+    assert "480" in post["description"] and "jpeg" in post["description"]  # small chat screenshot
+    assert "C1" in post["description"]  # banking/payment never
+    payload_desc = spec["components"]["schemas"]["IntakeJobRequest"]["properties"]["payload"][
+        "description"
+    ]
+    assert "job.schema.json" in payload_desc and "viewport_width" in payload_desc
+    get = spec["paths"]["/api/intake/results/{job_id}"]["get"]
+    assert "404" in get["description"] and "poll" in get["description"].lower()
+    params = {p["name"]: p for p in get["parameters"]}
+    assert "truncated" in params["screenshot"]["description"]
+    assert "screenshot_parts" in params["part"]["description"]
+
+
 def test_readback_patch_adds_result_getter_route() -> None:
     text = READBACK_PATCH.read_text(encoding="utf-8")
     assert "intake/results/[job_id]/route.py" in text

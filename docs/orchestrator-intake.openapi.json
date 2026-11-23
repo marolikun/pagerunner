@@ -63,7 +63,8 @@
        }
       }
      }
-    }
+    },
+    "description": "Enqueue a PageRunner job that is executed on the Raspberry Pi. Envelope: job_id/type/url on top level; the COMPLETE job object goes into \"payload\" (with the same job_id). payload fields per docs/contracts/job.schema.json (marolikun/pagerunner): type 'screenshot'|'form_submit', url, accept_cookies (default true: cookie/consent overlays are auto-clicked), full_page, image_format 'png'|'jpeg', image_quality, viewport_width/height, timeout_s, cookie_banner_selector; form_submit additionally fields/submit_selector/success_text|success_url_contains and auth (login only if the user explicitly asks - NEVER put credentials into a job). Rules: job_id must be fresh, pattern ^[A-Za-z0-9_-]{1,64}$ (409 on duplicate - just retry with a new id). NEVER banking/payment URLs (422, stage C1) and never credentials. If the user wants the screenshot shown back in chat, keep it small: viewport_width 480, viewport_height 300, image_format jpeg, image_quality 15, full_page false - chat tool responses truncate at ~2.4KB, larger images get cut off."
    }
   },
   "/api/intake/results/{job_id}": {
@@ -78,7 +79,8 @@
       "schema": {
        "type": "string",
        "title": "Job Id"
-      }
+      },
+      "description": "Job id used at enqueue (pattern ^[A-Za-z0-9_-]{1,64}$)."
      },
      {
       "name": "screenshot",
@@ -88,7 +90,8 @@
        "type": "boolean",
        "default": true,
        "title": "Screenshot"
-      }
+      },
+      "description": "true (default): include the screenshot as base64 - may be truncated in chat when large, so keep the job's screenshot small. false: JSON only, fast."
      },
      {
       "name": "part",
@@ -98,7 +101,8 @@
        "type": "integer",
        "default": -1,
        "title": "Part"
-      }
+      },
+      "description": "Chunked transfer for large screenshots (screenshot=true): 0-based part index. Response then adds screenshot_parts (total count) and screenshot_part (this index). Omit for whole image."
      },
      {
       "name": "part_size",
@@ -108,7 +112,8 @@
        "type": "integer",
        "default": 3500,
        "title": "Part Size"
-      }
+      },
+      "description": "Chunk size in base64 chars when using part (default 3500)."
      }
     ],
     "responses": {
@@ -134,7 +139,8 @@
        }
       }
      }
-    }
+    },
+    "description": "Read back the stored result for a job_id. 404 = no result stored yet (job still queued or running) - simply call again after a few seconds (poll). 200 JSON: job_id, status ('success'|'failed'|'stage_b_required'), final_url, error{taxonomy,message} on failure, screenshot (path on the Pi), and screenshot_base64 + screenshot_content_type when a screenshot exists and screenshot=true."
    }
   }
  },
@@ -241,7 +247,8 @@
      "payload": {
       "additionalProperties": true,
       "type": "object",
-      "title": "Payload"
+      "title": "Payload",
+      "description": "Full job object (docs/contracts/job.schema.json), must contain the same job_id as the envelope. Example screenshot job: {\"job_id\":\"nl-0001\",\"type\":\"screenshot\",\"url\":\"https://www.rp-online.de\",\"accept_cookies\":true,\"full_page\":false,\"image_format\":\"jpeg\",\"image_quality\":15,\"viewport_width\":480,\"viewport_height\":300,\"timeout_s\":120}"
      }
     },
     "type": "object",

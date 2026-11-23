@@ -83,6 +83,9 @@ Same gateway-only auth as the intake route. Returns the newest stored result for
   connector (patch `tools/patches/orchestrator-result-readback.patch`).
 - The runner-facing `POST {base}/jobs` keeps contract-key auth and is `include_in_schema=False`,
   so it never leaks into the connector spec.
+- Phase 3 (Slack/e-mail → job): Studio trigger → agent with the PiPageRunner connector → same
+  intake route; see [webhook-intake.md](webhook-intake.md). Intake stays gateway-auth-only and
+  keeps the server-side C1 (banking/payment) rejection.
 
 Job types (`type` field, see `contracts/job.schema.json`): `form_submit` (fields + submit +
 success signal; optional `auth` login block under stage C2) and `screenshot` (navigate to `url`,
