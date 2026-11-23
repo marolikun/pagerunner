@@ -70,6 +70,19 @@ missing, the job aborts with `profile_value_missing` and no value is leaked. To 
 ad-hoc during a chat session: add it on the Pi with `profile set <ref>`, then re-run the job —
 never type the value into the chat.
 
+**Aliase/Alternativen (z. B. E-Mail-Alias statt Hauptadresse):** einfach mehrere benannte
+Einträge pflegen und im Chat nur den Namen wählen — der Wert verlässt den Pi nie:
+
+```bash
+sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile /opt/pagerunner/.venv/bin/python -m pagerunner profile set email        # Hauptadresse
+sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile /opt/pagerunner/.venv/bin/python -m pagerunner profile set email_alias  # Alias
+sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile /opt/pagerunner/.venv/bin/python -m pagerunner profile set phone_privat
+sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile /opt/pagerunner/.venv/bin/python -m pagerunner profile list
+```
+
+Chat: „nimm für E-Mail die Alias-Adresse“ → Job enthält `"value_ref": "email_alias"` — das
+Modell sieht nur den Namen, nie den Wert. Gleiches Muster für `credential_ref` (Login).
+
 ## 3b. Credentials for login jobs (stage C2, opt-in)
 
 ```bash

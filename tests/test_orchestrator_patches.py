@@ -69,6 +69,10 @@ def test_connector_spec_descriptions_teach_natural_language_usage() -> None:
         "description"
     ]
     assert "job.schema.json" in payload_desc and "viewport_width" in payload_desc
+    # value/credential override rule: refs only, never raw values (aliases = separate refs)
+    assert "value_ref" in post["description"]
+    assert "email_alias" in post["description"]
+    assert "NEVER put the raw value" in post["description"]
     get = spec["paths"]["/api/intake/results/{job_id}"]["get"]
     assert "404" in get["description"] and "poll" in get["description"].lower()
     params = {p["name"]: p for p in get["parameters"]}
