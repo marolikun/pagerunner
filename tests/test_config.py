@@ -41,6 +41,18 @@ def test_health_host_must_be_loopback() -> None:
         load_settings(env={"PAGE_RUNNER_HEALTH_HOST": "0.0.0.0"})
 
 
+def test_unreadable_env_file_raises_clean_error(tmp_path: Path) -> None:
+    import os
+
+    if os.geteuid() == 0:  # root can read anything; the scenario is non-root only
+        pytest.skip("needs non-root")
+    env_file = tmp_path / "env"
+    env_file.write_text("PAGE_RUNNER_API_KEY=x\n", encoding="utf-8")
+    env_file.chmod(0o000)
+    with pytest.raises(ValueError, match="cannot read env file"):
+        load_settings(env_file=env_file)
+
+
 def test_overlay_library_settings_defaults_and_overrides(tmp_path: Path) -> None:
     defaults = load_settings(env={})
     assert defaults.overlay_library_file is None  # -> repo-shipped data/overlay_selectors.txt
