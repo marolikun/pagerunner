@@ -297,7 +297,7 @@
  },
  "servers": [
   {
-   "url": "https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api"
+   "url": "https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run"
   }
  ]
 }

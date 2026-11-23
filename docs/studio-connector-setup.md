@@ -22,12 +22,20 @@ Wie es technisch läuft:
 Direktlink: https://console.mistral.ai/connectors?shareContext=%7B%22organizationId%22%3A%2271244f8a-710a-483f-9e17-5e0f6fc6726f%22%2C%22workspaceId%22%3A%22860ea90f-4513-4123-9d4f-60ba08c198e5%22%7D
 
 1. **Connectors → + Add connector → Add a custom connector → HTTP**
-2. **Server URL**: `https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run/api`
-3. **Authentication → API key**: Key name `X-Api-Key`, Key value = dein Workspace-API-Key
-   (der `pagerunner-deploy`-Key; in Studio als Credential gespeichert, nie hier im Chat)
+2. **Server URL**: `https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run`
+   ⚠️ **ohne** angehängtes `/api`! Das Gateway routet `/api` selbst zum Modul; die
+   Spec-Pfade beginnen bereits mit `/api/…`. Steht in der Server-URL ebenfalls `/api`,
+   ruft jedes Tool `/api/api/…` auf → lauter `404 {"detail":"Not Found"}`.
+3. **Authentication**: leer lassen / Credential „default" (type none) — Gateway-Aufrufe
+   laufen als der eingeloggte Caller; `X-Api-Key` wird vom Gateway ohnehin gestrippt.
 4. **OpenAPI importieren**: Datei `docs/orchestrator-intake.openapi.json` aus dem Repo
    `marolikun/pagerunner` hochladen (die Spec-URL hinter dem Gateway ist nicht public —
-   deshalb Datei-Upload, nicht URL) → „Validate and add tools"
+   deshalb Datei-Upload, nicht URL; `servers` in der Spec = App-**Root** ohne `/api`,
+   siehe Punkt 2) → „Validate and add tools"
+
+**Re-Import nach Spec-Änderungen** (z. B. neue Query-Params): Connectors → PiPageRunner →
+Edit → aktualisierte Spec erneut hochladen → „Validate and add tools". Danach stehen im
+Chat auch die neuen Parameter (z. B. `screenshot=false` bei `get_pagerunner_result`).
 5. Tools **`enqueue_pagerunner_job`** (Job in die Queue) und **`get_pagerunner_result`** (Result + Screenshot aus der Cloud lesen, `GET /api/intake/results/{job_id}`) erscheinen und sind aktiv. Fertig.
 
 Danach im Chat (Le Chat/Vibe) dem Agenten den Connector geben — der Agent baut aus der
