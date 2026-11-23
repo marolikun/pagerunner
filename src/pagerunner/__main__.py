@@ -22,6 +22,7 @@ from .models.result import Result
 from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
 from .session.credentials import CredentialStore
+from .session.profile import ProfileStore
 from .session.state import ProcessedJobs
 
 logger = logging.getLogger("pagerunner")
@@ -51,6 +52,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_del = cred_actions.add_parser("delete", help="delete a credential")
     p_del.add_argument("ref")
     cred_actions.add_parser("list", help="list credential refs (names only)")
+    prof = sub.add_parser(
+        "profile",
+        help="manage the local profile value store (values are never printed or logged; "
+        "jobs reference them by name via value_ref)",
+    )
+    prof_actions = prof.add_subparsers(dest="action", required=True)
+    p_set = prof_actions.add_parser("set", help="add/update a profile value (interactive, no echo)")
+    p_set.add_argument("ref", help="value_ref name, e.g. 'name', 'email', 'phone'")
+    p_del = prof_actions.add_parser("delete", help="delete a profile value")
+    p_del.add_argument("ref")
+    prof_actions.add_parser("list", help="list profile value refs (names only, never values)")
     return parser
 
 
@@ -75,12 +87,34 @@ def _handle_credentials(args: argparse.Namespace, settings: Settings) -> int:
     return 2
 
 
+def _handle_profile(args: argparse.Namespace, settings: Settings) -> int:
+    store = ProfileStore(settings.profile_dir)
+    if args.action == "list":
+        for ref in store.list_refs():
+            print(ref)
+        return 0
+    if args.action == "set":
+        value = getpass.getpass(f"value for '{args.ref}' (no echo): ")
+        store.set_value(args.ref, value)
+        print(f"stored profile ref '{args.ref}' (value not displayed)")
+        return 0
+    if args.action == "delete":
+        if store.delete(args.ref):
+            print(f"deleted profile ref '{args.ref}'")
+            return 0
+        print(f"unknown profile ref '{args.ref}'", file=sys.stderr)
+        return 1
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging()
     settings = load_settings(env_file=args.env_file)
     if args.command == "credentials":
         return _handle_credentials(args, settings)
+    if args.command == "profile":
+        return _handle_profile(args, settings)
     if args.job_file is not None:
         raw: Any = json.loads(args.job_file.read_text(encoding="utf-8"))
         result = _execute_once(raw, settings)

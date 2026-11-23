@@ -81,3 +81,31 @@ def test_result_log_extra_includes_outcome_fields() -> None:
     assert extra["status"] == "failed"
     assert extra["error"] == "nav timed out"
     assert extra["final_url"] is None
+
+
+def test_profile_list_empty(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(tmp_path / "profile"))
+    assert main(["profile", "list"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+def test_profile_set_uses_getpass_and_never_prints_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    profile_dir = tmp_path / "profile"
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(profile_dir))
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "super-secret-value")
+    assert main(["profile", "set", "phone"]) == 0
+    out = capsys.readouterr().out
+    assert "phone" in out
+    assert "super-secret-value" not in out  # value never printed
+    # stored privately and readable by ref name only
+    from pagerunner.session.profile import ProfileStore
+
+    store = ProfileStore(profile_dir)
+    assert store.get("phone") == "super-secret-value"
+    assert store.list_refs() == ["phone"]
+    assert main(["profile", "delete", "phone"]) == 0
+    assert store.list_refs() == []

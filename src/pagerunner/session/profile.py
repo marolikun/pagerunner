@@ -38,6 +38,22 @@ class ProfileStore:
             raise ProfileValueMissing(f"value_ref not present in local profile: {value_ref}")
         return values[value_ref]
 
+    def list_refs(self) -> list[str]:
+        return sorted(self.load().keys())
+
+    def set_value(self, value_ref: str, value: str) -> None:
+        values = self.load()
+        values[value_ref] = value
+        self.save(values)
+
+    def delete(self, value_ref: str) -> bool:
+        values = self.load()
+        if value_ref not in values:
+            return False
+        del values[value_ref]
+        self.save(values)
+        return True
+
     def save(self, values: dict[str, str]) -> None:
         self.ensure_private()
         self._file.write_text(json.dumps(values, indent=2, ensure_ascii=False), encoding="utf-8")
