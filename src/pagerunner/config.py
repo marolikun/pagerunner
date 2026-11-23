@@ -71,7 +71,14 @@ def load_settings(
         source = env
     else:
         if env_file is not None:
-            load_dotenv(env_file, override=False)
+            try:
+                load_dotenv(env_file, override=False)
+            except OSError as exc:
+                raise ValueError(
+                    f"cannot read env file {env_file}: {exc} — pass the variables inline via "
+                    "the process environment instead (e.g. env PAGE_RUNNER_PROFILE_DIR=... "
+                    "python -m pagerunner profile set <ref>)"
+                ) from exc
         else:
             load_dotenv(override=False)
         source = os.environ
