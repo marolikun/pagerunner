@@ -125,6 +125,13 @@ werden automatisch weggeklickt. Die Selektor-Quellen sind, in Reihenfolge:
 Per Job kann ein expliziter `cookie_banner_selector` gesetzt werden — der gewinnt immer und
 wird nach erfolgreichem Click ebenfalls in die gelernte Datei übernommen.
 
+Web-Components (z. B. rp-online.de: `<custom-button id="consentAccept">` auf `/info/consent/`)
+werden automatisch mit abgedeckt: Der Host ist oft 0 Pixel groß, der echte Button liegt im
+Shadow Root. Deshalb wird jeder Selektor zusätzlich als Shadow-Piercing-Variante
+(`<selektor> :is(button, a, [role='button'], [class*='button'], [class*='btn'])`) geprüft und
+es wird der erste **sichtbare** Treffer geklickt (`filter(visible=True).first`). Gegen
+rp-online.de live verifiziert: Klick setzt `OptanonAlertBoxClosed` und navigiert weiter.
+
 ## 7. Orchestrator anbinden (Mistral-Cloud)
 
 The contract is fixed in [orchestrator-api.md](orchestrator-api.md); test against the
