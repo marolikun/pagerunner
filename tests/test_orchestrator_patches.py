@@ -90,6 +90,29 @@ def test_site_profiles_concept_doc_and_backlog_entry() -> None:
     assert "B-30" in backlog and "site-profiles.md" in backlog
 
 
+def test_intake_type_alias_patch_normalizes_natural_language_types(tmp_path: Path) -> None:
+    # observed live: a chat agent sent type "form" -> runner rejected with job schema
+    # validation failed. The alias patch must map it to "form_submit" without weakening C1,
+    # and it must apply cleanly on top of the intake patch (reconstructed Pi tree).
+    import subprocess
+
+    patch = (PATCHES / "orchestrator-intake-type-alias.patch").read_text(encoding="utf-8")
+    assert '"form": "form_submit"' in patch
+    assert "_TYPE_ALIASES" in patch
+    assert patch.startswith("diff --git a/apps/api/src/api/routers/api/intake/jobs.py")
+    intake = INTAKE_PATCH.read_text(encoding="utf-8")
+    assert "stage C1: banking/payment URLs are always rejected" in intake
+    tree = tmp_path / "orch"
+    (tree / "apps/api/src/api/routers/api").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(tree)], check=True)
+    subprocess.run(["git", "apply", str(INTAKE_PATCH)], cwd=tree, check=True)
+    subprocess.run(
+        ["git", "apply", "--check", str(PATCHES / "orchestrator-intake-type-alias.patch")],
+        cwd=tree,
+        check=True,
+    )
+
+
 def test_backlog_refresh_statuses() -> None:
     # refresh (PR #46): B-28 must be done, recent deliveries B-31..B-34 present as done,
     # B-30 next, B-35 planned

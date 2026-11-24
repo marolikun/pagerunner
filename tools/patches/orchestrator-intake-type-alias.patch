@@ -1,0 +1,33 @@
+diff --git a/apps/api/src/api/routers/api/intake/jobs.py b/apps/api/src/api/routers/api/intake/jobs.py
+index 1ed046d..58acfd1 100644
+--- a/apps/api/src/api/routers/api/intake/jobs.py
++++ b/apps/api/src/api/routers/api/intake/jobs.py
+@@ -25,6 +25,16 @@ _FORBIDDEN_URL_PARTS = (
+     "bezahlen",
+ )
+ 
++# Natural-language type aliases from chat/agents (the runner validator only accepts the
++# canonical literals "form_submit"/"screenshot"): normalize before enqueue.
++_TYPE_ALIASES = {
++    "form": "form_submit",
++    "formular": "form_submit",
++    "formularausfuellen": "form_submit",
++    "shot": "screenshot",
++}
++
++
+ 
+ class IntakeJobRequest(BaseModel):
+     """Intake envelope: the full job object lives in ``payload``."""
+@@ -38,8 +48,10 @@ class IntakeJobRequest(BaseModel):
+ @router.post("", status_code=201, operation_id="enqueue_pagerunner_job")
+ async def enqueue_intake_job(body: IntakeJobRequest) -> dict[str, str]:
+     payload = dict(body.payload)
++    envelope_type = _TYPE_ALIASES.get(body.type.strip().lower(), body.type)
+     payload.setdefault("job_id", body.job_id)
+-    payload.setdefault("type", body.type)
++    payload.setdefault("type", envelope_type)
++    payload["type"] = _TYPE_ALIASES.get(str(payload["type"]).strip().lower(), payload["type"])
+     payload.setdefault("url", body.url)
+     if payload["job_id"] != body.job_id:
+         raise HTTPException(status_code=422, detail="payload.job_id must match job_id")
