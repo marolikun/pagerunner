@@ -7,6 +7,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from playwright.sync_api import Page, ViewportSize
 
@@ -72,6 +73,16 @@ def maybe_skip_duplicate(raw: dict[str, Any], state_dir: Path) -> Result | None:
     return ProcessedJobs(state_dir).lookup(job_id)
 
 
+def _report_url(url: str | None) -> str | None:
+    """final_url as reported in the result: strip the query string. GET-form submissions put
+    field values into the URL (observed live: success.html?name=...&email=...), and final_url
+    is stored in the cloud result, the Pi journal and chat readbacks — values must not leak."""
+    if not url:
+        return url
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", parts.fragment))
+
+
 def _execute(
     job: Job, settings: Settings, store: ProfileStore, rng: random.Random
 ) -> tuple[str | None, str | None]:
@@ -91,7 +102,7 @@ def _execute(
         else:
             run_form_submit(session.page, job, store, rng, credentials=credentials, library=library)
         screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)
-        return session.page.url, screenshot
+        return _report_url(session.page.url), screenshot
     except RunnerError as exc:
         with contextlib.suppress(Exception):
             exc.details["screenshot"] = _capture_screenshot(

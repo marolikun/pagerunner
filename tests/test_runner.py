@@ -183,3 +183,17 @@ def test_launch_receives_job_viewport(monkeypatch: pytest.MonkeyPatch, settings:
     result = run_job(raw, settings, store=None, rng=random.Random(1))
     assert seen["viewport"] == {"width": 640, "height": 400}
     assert result.status == "success"
+
+
+def test_report_url_strips_query_string_but_keeps_path() -> None:
+    from pagerunner.runner import _report_url
+
+    assert (
+        _report_url("http://127.0.0.1:8765/success.html?name=Markus&email=a%40b.de")
+        == "http://127.0.0.1:8765/success.html"
+    )
+    assert (
+        _report_url("https://rp-online.de/politik?x=1#frag") == "https://rp-online.de/politik#frag"
+    )
+    assert _report_url("https://example.com/") == "https://example.com/"
+    assert _report_url(None) is None
