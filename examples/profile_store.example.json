@@ -1,5 +1,13 @@
 {
+  "salutation": "Frau",
+  "first_name": "Erika",
+  "last_name": "Musterfrau",
   "name": "Erika Musterfrau",
+  "street": "Musterweg 1",
+  "zip": "12345",
+  "city": "Musterstadt",
+  "country": "Deutschland",
   "email": "erika@example.invalid",
+  "phone": "+49 30 000000",
   "message": "Hallo von der Mock-Seite"
 }

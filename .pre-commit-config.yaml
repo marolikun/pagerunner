@@ -30,5 +30,6 @@ repos:
           - httpx>=0.28
           - playwright>=1.65
           - python-dotenv>=1.2
+          - cryptography>=50.0
           - pytest>=9.2
         args: [--python-version=3.12]

@@ -66,7 +66,9 @@ inbound ports, LLM at runtime.
 ```
 
 - `value_ref` never contains the value itself; it is resolved locally from
-  `<profile_dir>/values.json`.
+  `<profile_dir>/values.json`. Canonical names for common form blocks live in
+  `STANDARD_VALUE_REFS` (`session/profile.py`), with case-insensitive aliases in
+  `VALUE_REF_ALIASES` (e.g. `vorname` → `first_name`); an exact key always wins over an alias.
 - At least one of `success_text` / `success_url_contains` is required — every job must
   be verifiable.
 
