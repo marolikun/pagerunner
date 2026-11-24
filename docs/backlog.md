@@ -41,6 +41,7 @@ milestone, P2 = later, P3 = idea/parked.
 | B-27 | P3 | Politeness config: minimum delay between jobs / per-host rate limits | parked | good-citizen behaviour |
 | B-30 | P1 | **Site-Profile**: pro Webseite passendes Wertepaar wählen (Alias vs. Haupt-Mail, privat vs. Arbeit) — Mapping-Layer `site_profiles.json` + optionales Job-Feld `profile`; Werte bleiben im Pi-Vault, Jobs/Chat tragen nur Namen (`value_ref` logisch, Auflösung auf dem Pi). Konzept fertig: [site-profiles.md](site-profiles.md) | next | direkt nach Formular-Live-Test (mocksite `form-nl-0001`); abwärtskompatibel (ohne `profile` wie heute); Rohwert-Override im Job bleibt verboten |
 | B-35 | P2 | Element-Screenshot als Job-Option `screenshot_selector` (Clip um Selektor, z. B. nur Bestätigungsbereich statt full page/viewport) | planned | angeboten; Pi-Entscheidung offen |
+| B-36 | P2 | **Bot-Detection-Resilienz mit echten Referenzfällen (z. B. zeit.de)**: Bot-Walls früh erkennen (Textmuster), sauber mit `bot_detection`/`stage_b_required` + Screenshot abbrechen, nie endlos retryen; Profil-Wärmung dokumentieren (headful Chromium unter Xvfb, persistentes Profil `<profile_dir>/chromium`, gleiche Home-IP, menschenähnliches Timing) und optional manuelles Vorbrowsen mit demselben Profil (Service stoppen, nie zwei Browser auf einem Profil) | planned | Referenzfall: zeit.de erkennt die Automatisierung; PoW-/Bild-Captcha-Lösung bleibt unter B-26 geparkt — nie gegen Bot-Erkennung loopen |
 
 ## Dependency policy (PO decision 2026-11-17)
 
