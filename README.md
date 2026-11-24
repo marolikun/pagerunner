@@ -133,7 +133,9 @@ The health endpoint reports `outbox_pending`.
 
 - Verify that no inbound listener exists:
   `ss -tlnp | grep pagerunner` must only ever show `127.0.0.1:8080` (health).
-  The runner itself opens no server port.
+  The runner itself opens no server port. The only intentional non-loopback listener on
+  the host is sshd (`0.0.0.0:22`) for admin access from the home LAN — optionally harden
+  it (bind to the LAN address or add a firewall rule).
 - The health endpoint refuses non-loopback bind addresses at startup
   (see `PAGE_RUNNER_HEALTH_HOST`).
 - Secrets live in `/etc/pagerunner/env` (`0600`, root-owned) or the environment —
@@ -186,6 +188,7 @@ sudo systemctl restart pagerunner
 
 ## Documentation
 
+- [AGENTS.md](AGENTS.md) — agent-facing guide: golden rules, commands, layout, workflow
 - [docs/product.md](docs/product.md) — confirmed purpose, use cases, non-goals, autonomy stages
 - [docs/backlog.md](docs/backlog.md) — prioritized backlog (PO discussion basis)
 - [docs/roadmap.md](docs/roadmap.md) — business-readable roadmap (plain language)

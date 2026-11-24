@@ -42,7 +42,7 @@ visual analysis of screenshots), not during execution.
   decision; the C1 guard (banking/payment always rejected) is unaffected and stays hard-active.
 - Credentials are captured only directly on the Pi via `pagerunner credentials set <ref>` —
   never via chat, agents or git.
-- Deploys on the Pi are pull-based human decisions (`~/update-pagerunner.sh`); no auto-pull.
+- Deploys on the Pi are pull-based human decisions (`tools/update-pagerunner.sh`, versioned in the repo); no auto-pull.
 - The repo stays public-ready: neutral naming, no personal data in history.
 
 ## Non-goals

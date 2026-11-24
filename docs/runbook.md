@@ -55,13 +55,16 @@ sudo chmod 600 /var/lib/pagerunner/profile/values.json
 ```
 
 Comfortable alternative (interactive, no echo, value never printed/logged — same pattern as
-`credentials set`; the env file is root-only, so pass it explicitly):
+`credentials set`). The env file `/etc/pagerunner/env` is root-only (`0600`), so the CLI as
+`pagerunner` cannot read it — pass the directories inline via `env` instead (this is the
+designed fallback, see §5):
 
 ```bash
-sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile set name
-sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile set phone
-sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile list    # names only, never values
-sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env profile delete phone
+PR="sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile /opt/pagerunner/.venv/bin/python -m pagerunner"
+$PR profile set name
+$PR profile set phone
+$PR profile list      # names only, never values
+$PR profile delete phone
 ```
 
 Jobs only ever carry the **ref name** (`"value_ref": "name"`) — values never leave the Pi
@@ -112,10 +115,10 @@ Aliase werden case-insensitiv aufgelöst, wenn der exakte Key fehlt (`value_ref:
 # enable + (optionally) restrict login targets in /etc/pagerunner/env:
 #   PAGE_RUNNER_ALLOW_LOGIN_JOBS=true
 #   PAGE_RUNNER_ALLOWED_HOSTS=*            # or e.g. home.local,192.168.1.10
-sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env credentials set homeassistant
+sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile PAGE_RUNNER_STATE_DIR=/var/lib/pagerunner/state /opt/pagerunner/.venv/bin/python -m pagerunner credentials set homeassistant
 # -> prompts for username/password (no echo); stored encrypted in
 #    /var/lib/pagerunner/state/credentials.enc (key: credentials.key, mode 0600)
-sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner --env-file /etc/pagerunner/env credentials list
+sudo -u pagerunner env PAGE_RUNNER_STATE_DIR=/var/lib/pagerunner/state /opt/pagerunner/.venv/bin/python -m pagerunner credentials list
 ```
 
 The cloud/orchestrator only ever sees the `credential_ref` name — plaintext credentials
@@ -149,12 +152,14 @@ The mock-site checks 3–5 are also automated as integration tests in CI
 ## 6. Operate
 
 - Logs: `journalctl -u pagerunner -f` (JSON lines; filter with `jq 'select(.job_id=="..."')`).
-- Deploy: pull-based and a human decision — `bash ~/update-pagerunner.sh` as the operator
-  user: `git pull` → diff review → pip install on `requirements.txt` change, editable
+- Deploy: pull-based and a human decision — no auto-pull on the Pi. The update script is
+  versioned in the repo and run as the operator user:
+  `bash /opt/pagerunner/tools/update-pagerunner.sh [--dry-run] [--yes]`
+  (`git fetch` → diff review → pip install on `requirements.txt` change, editable
   reinstall on `pyproject.toml` change, unit copy + `daemon-reload` on unit change,
-  chromium re-download (with `PLAYWRIGHT_BROWSERS_PATH`) on playwright bump → restart →
-  health check. Rollback: `sudo git reset --hard <sha>` + restart (editable install makes
-  rollback instant). No auto-pull on the Pi.
+  chromium re-download with `PLAYWRIGHT_BROWSERS_PATH` on playwright bump → restart →
+  health check). Rollback: `sudo git -C /opt/pagerunner reset --hard <sha>` + restart
+  (editable install makes rollback instant).
 - systemd `ReadWritePaths` allows writes only under `/var/lib/pagerunner` and
   `/opt/pagerunner` — new features must not write elsewhere without extending the unit.
 - Stop: `sudo systemctl stop pagerunner` (chromium children are killed via `KillMode=mixed`).
@@ -212,6 +217,9 @@ Jobs arrive outbound-only every `PAGE_RUNNER_POLL_INTERVAL_S` (default 5 s); res
 
 - App (Studio): id `01a1fb6b-9a5d-7512-967e-30a2dcb4a048`, env `production`
 - Live URL: `https://c4ee6b0e-pagerunner-orchestrator-71244f8a-710a-483f-9e-3ab6b148.apps.mistral.run`
+- Stand: Commit `2ee1d132a402f509d544716660cf4f06d94f900e` (2026-11-24; Intake-Alias-Normalisierung
+  `form` → `form_submit`) — die aktuell laufende Version siehst du im Studio unter
+  App → Deploy-Runs bzw. deployt neu mit `mistral apps deploy` im Orchestrator-Repo
 - **Studio checklist for module `api`** (verified 2026-11-21 — without these the app 401s
   every request, because `orch_api_key` is resolved from the workspace secret at boot):
   1. Workspace → Secrets Manager: secret `ORCH_API_KEY` must exist (holds the random Bearer
