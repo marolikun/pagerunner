@@ -6,6 +6,37 @@ from pathlib import Path
 
 from ..errors import ProfileValueMissing, RunnerError
 
+STANDARD_VALUE_REFS: dict[str, str] = {
+    "salutation": "salutation (e.g. Mr/Ms)",
+    "first_name": "first name",
+    "last_name": "last name",
+    "name": "full name",
+    "street": "street and house number",
+    "zip": "postal code",
+    "city": "city",
+    "country": "country",
+    "email": "email address",
+    "phone": "phone number",
+    "message": "free text (e.g. message/petition body)",
+}
+
+VALUE_REF_ALIASES: dict[str, str] = {
+    "anrede": "salutation",
+    "vorname": "first_name",
+    "nachname": "last_name",
+    "adresse": "street",
+    "strasse": "street",
+    "straße": "street",
+    "plz": "zip",
+    "postleitzahl": "zip",
+    "ort": "city",
+    "land": "country",
+    "mail": "email",
+    "e-mail": "email",
+    "telefon": "phone",
+    "telefonnummer": "phone",
+}
+
 
 class ProfileStore:
     """Local protected store mapping `value_ref` names to personal values.
@@ -34,9 +65,12 @@ class ProfileStore:
 
     def get(self, value_ref: str) -> str:
         values = self.load()
-        if value_ref not in values:
-            raise ProfileValueMissing(f"value_ref not present in local profile: {value_ref}")
-        return values[value_ref]
+        if value_ref in values:
+            return values[value_ref]
+        canonical = VALUE_REF_ALIASES.get(value_ref.lower())
+        if canonical is not None and canonical in values:
+            return values[canonical]
+        raise ProfileValueMissing(f"value_ref not present in local profile: {value_ref}")
 
     def list_refs(self) -> list[str]:
         return sorted(self.load().keys())

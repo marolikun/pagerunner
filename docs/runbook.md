@@ -83,6 +83,29 @@ sudo -u pagerunner env PAGE_RUNNER_PROFILE_DIR=/var/lib/pagerunner/profile /opt/
 Chat: „nimm für E-Mail die Alias-Adresse“ → Job enthält `"value_ref": "email_alias"` — das
 Modell sieht nur den Namen, nie den Wert. Gleiches Muster für `credential_ref` (Login).
 
+**Standard-`value_ref`s (vorbelegt in `examples/profile_store.example.json`):** Für typische
+Formularblöcke gibt es kanonische Namen — Jobs und Chat können diese direkt verwenden:
+
+| Kanonischer Ref | Bedeutung | Aliase (lösen automatisch auf den kanonischen Key auf) |
+| --- | --- | --- |
+| `salutation` | Anrede | `anrede` |
+| `first_name` | Vorname | `vorname` |
+| `last_name` | Nachname | `nachname` |
+| `name` | voller Name | — |
+| `street` | Straße + Hausnummer | `adresse`, `strasse`, `straße` |
+| `zip` | Postleitzahl | `plz`, `postleitzahl` |
+| `city` | Ort | `ort` |
+| `country` | Land | `land` |
+| `email` | E-Mail-Adresse | `mail`, `e-mail` |
+| `phone` | Telefonnummer | `telefon`, `telefonnummer` |
+| `message` | Freitext (Nachricht/Petitionstext) | — |
+
+Aliase werden case-insensitiv aufgelöst, wenn der exakte Key fehlt (`value_ref: "vorname"`
+→ `first_name`); ein exakt vorhandener Key gewinnt immer. Die Kanonischen Namen stehen als
+`STANDARD_VALUE_REFS` in `src/pagerunner/session/profile.py`, die Alias-Tabelle als
+`VALUE_REF_ALIASES`. Weitere eigene Werte (z. B. `email_alias`) legst du wie gehabt mit
+`profile set <ref>` an. Werte verlassen den Pi nie.
+
 ## 3b. Credentials for login jobs (stage C2, opt-in)
 
 ```bash
