@@ -80,6 +80,16 @@ def test_connector_spec_descriptions_teach_natural_language_usage() -> None:
     assert "screenshot_parts" in params["part"]["description"]
 
 
+def test_site_profiles_concept_doc_and_backlog_entry() -> None:
+    # B-30: per-site value profiles — concept doc must exist and be linked from the backlog;
+    # the invariant "values never leave the Pi" must be stated in both.
+    doc = (REPO / "docs" / "site-profiles.md").read_text(encoding="utf-8")
+    assert "site_profiles.json" in doc and "value_ref" in doc
+    assert "verlassen den Pi nie" in doc  # invariant: values never leave the Pi
+    backlog = (REPO / "docs" / "backlog.md").read_text(encoding="utf-8")
+    assert "B-30" in backlog and "site-profiles.md" in backlog
+
+
 def test_readback_patch_adds_result_getter_route() -> None:
     text = READBACK_PATCH.read_text(encoding="utf-8")
     assert "intake/results/[job_id]/route.py" in text

@@ -35,6 +35,7 @@ milestone, P2 = later, P3 = idea/parked.
 | B-25 | P3 | Optional OS-keyring backend for the credential store (SecretService) when a desktop session exists | parked | headless Pi uses the encrypted-file backend |
 | B-26 | P3 | Image-captcha solving attempt with strict limits; otherwise stage B | parked | never loop against bot detection |
 | B-27 | P3 | Politeness config: minimum delay between jobs / per-host rate limits | parked | good-citizen behaviour |
+| B-30 | P1 | **Site-Profile**: pro Webseite passendes Wertepaar wählen (Alias vs. Haupt-Mail, privat vs. Arbeit) — Mapping-Layer `site_profiles.json` + optionales Job-Feld `profile`; Werte bleiben im Pi-Vault, Jobs/Chat tragen nur Namen (`value_ref` logisch, Auflösung auf dem Pi). Konzept fertig: [site-profiles.md](site-profiles.md) | planned | nach Formular-Live-Test; abwärtskompatibel (ohne `profile` wie heute); Rohwert-Override im Job bleibt verboten |
 
 ## Dependency policy (PO decision 2026-11-17)
 
