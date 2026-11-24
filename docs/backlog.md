@@ -15,12 +15,16 @@ milestone, P2 = later, P3 = idea/parked.
 | B-13 | P1 | Credential-usage audit log: `credential_ref` + timestamp only, never values (shipped with B-10) | done |
 | B-11 | P0 | Pi in Betrieb: PageRunner installiert und lauffähig (PO confirmation); acceptance checks per runbook still to be reported back | done |
 | B-29 | P0 | Local orchestrator into the repo (bridge): `tools/local_orchestrator.py` (contract paths `/jobs/next` + `/results`, hot-drop `incoming/`, visible claim in `active/`, timestamped collision-free `results/`, contract-schema validation, constant-time token from `0600` env file, loopback-only) + `deploy/local-orchestrator.service` + contract tests; fixes from briefing v2: `.coverage` untracked + gitignore, runbook xvfb/env-duplicate/Pi-facts, mock screenshot naming | done |
+| B-31 | P0 | **Chat-Intake live**: Studio HTTP connector `PiPageRunner` → `POST /api/intake/jobs` + `GET /api/intake/results/{job_id}` (chunked `screenshot/part/part_size`); spec fixes (server URL = app root, natural-language tool descriptions); gateway dual-header auth (`X-PageRunner-Key`) | done | verified live 2026-11-23: enqueue 201 → Pi claim → readback; rp-online.de demo `final_url=https://rp-online.de/` |
+| B-32 | P1 | **Overlay/Cookie/Paywall auto-accept**: selector library (`data/overlay_selectors.txt` + self-learning file on the Pi), iframe search, shadow-DOM piercing (`filter(visible=True).first`), per-job viewport/full_page/image options, outcome fields in journal log | done | verified live vs rp-online.de consent (`OptanonAlertBoxClosed` set, navigates away from `/info/consent/`) |
+| B-33 | P1 | **Phase-3 webhook intake docs**: Slack/E-Mail → Studio trigger → agent with PiPageRunner connector → `/api/intake/jobs` (`docs/webhook-intake.md` + agent prompt template + guard tests) | done (docs) | Studio trigger anlegen = PO-Aktion, steht noch aus |
+| B-34 | P1 | Local value management & ops: `pagerunner profile set/list/delete` (no echo, `0600`), clean error for unreadable `--env-file` (inline-env hint), alias pattern via multiple refs | done | see runbook §3; site-profile mapping = B-30 |
 
 ## MVP-2 (current milestone)
 
 | ID | Priority | Item | Status | Notes |
 | --- | --- | --- | --- | --- |
-| B-28 | P0 | **Orchestrator-Queue (Mistral-Cloud)** — top of the list: cloud-side endpoints per `docs/orchestrator-api.md` (chat/e-mail/Slack → job JSON in queue); Pi side only wires env vars. Repo delivers: contract + JSON schemas (`docs/contracts/`) + reference mock (`tools/mock_orchestrator.py`) + contract test | next | **Option A decided; app `pagerunner-orchestrator` DEPLOYED to production 2026-11-21** (run succeeded, migration applied, healthy). Pi switch is now one command: `sudo bash /opt/pagerunner/tools/pi-cloud-switch.sh` (pulls code, resolves both keys automatically, writes `/etc/pagerunner/env`, contract-gates the live app, restarts only on PASSED — see runbook §7). Remaining: set app secrets (MISTRAL_API_KEY + ORCH_API_KEY) in Studio + run that one command on the Pi |
+| B-28 | P0 | **Orchestrator-Queue (Mistral-Cloud)**: app `pagerunner-orchestrator` deployed 2026-11-21; Pi switched via `tools/pi-cloud-switch.sh`, contract check PASSED, polls live (204); intake+readback via connector (B-31); app-level `ORCH_API_KEY` removed again (workspace secret only) + module redeployed and verified (no 401, enqueue 201) | done | full notes in `docs/cloud-orchestrator.md` / runbook §7 |
 | B-12 | P1 | Hard per-job watchdog timeout (process-level kill of a hanging browser, beyond Playwright timeouts) | planned | protects against stuck pages |
 
 ## Later milestones
@@ -35,7 +39,8 @@ milestone, P2 = later, P3 = idea/parked.
 | B-25 | P3 | Optional OS-keyring backend for the credential store (SecretService) when a desktop session exists | parked | headless Pi uses the encrypted-file backend |
 | B-26 | P3 | Image-captcha solving attempt with strict limits; otherwise stage B | parked | never loop against bot detection |
 | B-27 | P3 | Politeness config: minimum delay between jobs / per-host rate limits | parked | good-citizen behaviour |
-| B-30 | P1 | **Site-Profile**: pro Webseite passendes Wertepaar wählen (Alias vs. Haupt-Mail, privat vs. Arbeit) — Mapping-Layer `site_profiles.json` + optionales Job-Feld `profile`; Werte bleiben im Pi-Vault, Jobs/Chat tragen nur Namen (`value_ref` logisch, Auflösung auf dem Pi). Konzept fertig: [site-profiles.md](site-profiles.md) | planned | nach Formular-Live-Test; abwärtskompatibel (ohne `profile` wie heute); Rohwert-Override im Job bleibt verboten |
+| B-30 | P1 | **Site-Profile**: pro Webseite passendes Wertepaar wählen (Alias vs. Haupt-Mail, privat vs. Arbeit) — Mapping-Layer `site_profiles.json` + optionales Job-Feld `profile`; Werte bleiben im Pi-Vault, Jobs/Chat tragen nur Namen (`value_ref` logisch, Auflösung auf dem Pi). Konzept fertig: [site-profiles.md](site-profiles.md) | next | direkt nach Formular-Live-Test (mocksite `form-nl-0001`); abwärtskompatibel (ohne `profile` wie heute); Rohwert-Override im Job bleibt verboten |
+| B-35 | P2 | Element-Screenshot als Job-Option `screenshot_selector` (Clip um Selektor, z. B. nur Bestätigungsbereich statt full page/viewport) | planned | angeboten; Pi-Entscheidung offen |
 
 ## Dependency policy (PO decision 2026-11-17)
 

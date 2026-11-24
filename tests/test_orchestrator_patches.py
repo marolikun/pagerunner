@@ -90,6 +90,18 @@ def test_site_profiles_concept_doc_and_backlog_entry() -> None:
     assert "B-30" in backlog and "site-profiles.md" in backlog
 
 
+def test_backlog_refresh_statuses() -> None:
+    # refresh (PR #46): B-28 must be done, recent deliveries B-31..B-34 present as done,
+    # B-30 next, B-35 planned
+    backlog = (REPO / "docs" / "backlog.md").read_text(encoding="utf-8")
+    for row_id in ("B-28", "B-31", "B-32", "B-33", "B-34", "B-30", "B-35"):
+        assert f"| {row_id} " in backlog, row_id
+    b28 = next(line for line in backlog.splitlines() if line.startswith("| B-28 "))
+    assert "| done |" in b28
+    b30 = next(line for line in backlog.splitlines() if line.startswith("| B-30 "))
+    assert "| next |" in b30
+
+
 def test_readback_patch_adds_result_getter_route() -> None:
     text = READBACK_PATCH.read_text(encoding="utf-8")
     assert "intake/results/[job_id]/route.py" in text
