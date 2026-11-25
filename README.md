@@ -194,6 +194,7 @@ sudo systemctl restart pagerunner
 - [docs/roadmap.md](docs/roadmap.md) — business-readable roadmap (plain language)
 - [docs/architecture.md](docs/architecture.md) — components, job/result contracts, autonomy stages, error taxonomy, security model
 - [docs/runbook.md](docs/runbook.md) — step-by-step setup and verification on the Raspberry Pi (incl. `ss -tlnp` check and acceptance criteria)
+- [docs/usage-pi.md](docs/usage-pi.md) — day-2 usage on the Pi: SSH access, GUI on demand, iPad remote desktop (Jump Desktop + loopback-only wayvnc), desktop launchers, profile values, updates (sanitized — no personal data)
 - [docs/orchestrator-api.md](docs/orchestrator-api.md) — the two-endpoint contract with the Mistral cloud (`/jobs/next`, `/results`) + JSON schemas in `docs/contracts/`; reference mock: `tools/mock_orchestrator.py`, local bridge queue: `tools/local_orchestrator.py`
 - [docs/cloud-orchestrator.md](docs/cloud-orchestrator.md) — build plan for the Mistral-side cloud queue (B-28)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules
