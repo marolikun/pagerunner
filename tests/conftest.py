@@ -19,6 +19,8 @@ SYNTHETIC_VALUES = {
     "name_work": "Erika Arbeit",
     "email": "erika@example.invalid",
     "message": "Hallo von der Mock-Seite",
+    "country": "Germany",
+    "birthdate": "1990-01-01",
 }
 
 

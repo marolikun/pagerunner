@@ -228,24 +228,34 @@
           "type": "string"
         },
         "value_ref": {
-          "maxLength": 128,
-          "minLength": 1,
-          "title": "Value Ref",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Ref"
         },
         "action": {
           "default": "fill",
           "enum": [
             "fill",
-            "check"
+            "check",
+            "select",
+            "radio",
+            "date"
           ],
           "title": "Action",
           "type": "string"
         }
       },
       "required": [
-        "selector",
-        "value_ref"
+        "selector"
       ],
       "title": "FormField",
       "type": "object"

@@ -113,7 +113,7 @@ def validate_job(
                         "plain http is only allowed for loopback/private hosts",
                         details={"host": step_host, "step": step.action},
                     )
-    value_refs = [field.value_ref for field in job.fields]
+    value_refs = [field.value_ref for field in job.fields if field.value_ref is not None]
     value_refs += [step.value_ref for step in job.steps if step.value_ref]
     for value_ref in value_refs:
         if value_ref.lower() in _FORBIDDEN_VALUE_REFS:

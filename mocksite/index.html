@@ -14,6 +14,14 @@
     <label>Name <input id="name" name="name" type="text"></label><br>
     <label>E-Mail <input id="email" name="email" type="email"></label><br>
     <label>Nachricht <input id="message" name="message" type="text"></label><br>
+    <label>Land <select id="country" name="country">
+      <option value="">--</option>
+      <option value="DE">Germany</option>
+      <option value="AT">Austria</option>
+    </select></label><br>
+    <label><input type="radio" id="contact-mail" name="contact" value="mail"> E-Mail</label>
+    <label><input type="radio" id="contact-phone" name="contact" value="phone"> Telefon</label><br>
+    <label>Geburtsdatum <input id="birthdate" name="birthdate" type="date"></label><br>
     <button id="submit" type="submit">Absenden</button>
   </form>
   <script>

@@ -276,3 +276,32 @@ def test_job_with_unknown_site_profile_fails_cleanly(
     assert result.status == "failed"
     assert result.error is not None
     assert result.error.taxonomy == "profile_value_missing"
+
+
+def test_form_submit_with_select_radio_date_fields(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _job(
+        mocksite_base,
+        job_id="smoke-actions",
+        fields=[
+            {"selector": "#name", "value_ref": "name", "action": "fill"},
+            {"selector": "#email", "value_ref": "email", "action": "fill"},
+            {"selector": "#message", "value_ref": "message", "action": "fill"},
+            {"selector": "#country", "value_ref": "country", "action": "select"},  # label match
+            {"selector": "#contact-mail", "action": "radio"},
+            {"selector": "#birthdate", "value_ref": "birthdate", "action": "date"},
+        ],
+        # success.html echoes submitted GET params; the birthdate only appears when the
+        # date field was actually filled
+        success_text="1990-01-01",
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success", result.error
+    assert result.screenshot is not None

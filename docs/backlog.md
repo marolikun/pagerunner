@@ -32,7 +32,7 @@ milestone, P2 = later, P3 = idea/parked.
 
 | ID | Priority | Item | Status | Notes |
 | --- | --- | --- | --- | --- |
-| B-20 | P1 | More field actions: select dropdown, radio, date picker | planned | extends `FormField.action` |
+| B-20 | P1 | More field actions: select dropdown, radio, date picker | done | umgesetzt: `FormField.action` = fill/check/select/date/radio; select matcht value dann label, radio braucht kein `value_ref`, alle Aktionen verifiziert (input_value/selectedOption/is_checked); Contract regeneriert; Unit-Tests (Fake-Locator) + Integration gegen mocksite (select/radio/date im Formular) |
 | B-21 | P2 | New job types: `monitor` (page check → diff/report), multi-step petition flow | planned | reuses executor steps |
 | B-22 | P2 | Concurrency > 1 (`PAGE_RUNNER_MAX_CONCURRENCY`) with isolated browser contexts | planned | MVP runs 1 job at a time by design |
 | B-23 | P2 | TPM2 sealing of the credential-store key (hardware-bound) | planned | after B-10; Pi needs a TPM HAT |

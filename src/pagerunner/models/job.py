@@ -7,8 +7,20 @@ from pydantic import BaseModel, Field, HttpUrl, model_validator
 
 class FormField(BaseModel):
     selector: str = Field(min_length=1, max_length=512)
-    value_ref: str = Field(min_length=1, max_length=128)
-    action: Literal["fill", "check"] = "fill"
+    # value_ref is required for fill/check/select/date (resolved locally, incl. site
+    # profiles, B-30); radio needs no value — the selector picks the radio input (B-20).
+    value_ref: str | None = Field(default=None, min_length=1, max_length=128)
+    action: Literal["fill", "check", "select", "radio", "date"] = "fill"
+
+    @model_validator(mode="after")
+    def require_value_ref(self) -> Self:
+        if self.action == "radio":
+            if self.value_ref is not None:
+                raise ValueError("radio action takes no value_ref; the selector picks the radio")
+            return self
+        if self.value_ref is None:
+            raise ValueError(f"action {self.action!r} requires value_ref")
+        return self
 
 
 class CaptchaStep(BaseModel):
