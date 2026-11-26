@@ -19,6 +19,15 @@ Slack-Event / E-Mail ──▶ Mistral Studio Trigger ──▶ Agent (mit Conne
                                                             (Connector-Tool get_pagerunner_result)
 ```
 
+**API-Zugang (verifiziert 2026-11-26):** Die raw API erlaubt Webhooks/Trigger —
+`GET /v1/webhooks` und `GET /v1/triggers` mit Workspace-Key (`Authorization: Bearer …`) liefern
+**HTTP 200** (bestehender Slack-Webhook `sol-trigger-slack-v2`, verifiziert; Trigger-Muster
+`event_source → handler "workflows" → start_workflow`, z. B. workflow `wake`). Die MCP-Tools
+`list_webhooks`/`list_triggers` antworten dagegen mit 403 („org tier could not be found“) —
+Tier-Lookup-Artefakt der MCP-Schicht, **kein** Plan-Gate. Erstellen/Lesen also bevorzugt per
+`curl` auf dem Pi (Key aus `/etc/pagerunner/env`, nie in argv/history), Trigger anlegen mit
+`POST /v1/triggers` (`handler: "workflows"`, `action: {"type": "start_workflow", "primitive_id": "<workflow-name>"}`).
+
 **Warum Trigger → Agent und nicht roher Webhook direkt an die App?** Das Apps-Gateway
 beantwortet unauthentifizierte Requests mit `401 session_expired` (verified 2026-11-23).
 Connector-Aufrufe laufen dagegen als der eingeloggte Caller (Gateway setzt `x-apps-token`),
