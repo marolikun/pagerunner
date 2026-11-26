@@ -1,0 +1,125 @@
+# Anforderung B-37: Job-Typ `browse` — „komplexere Navigation" auf Webseiten
+
+## Use-Cases (PO)
+
+1. **Artikel finden und öffnen**: „Geh auf rp-online.de, Rubrik Krefeld / Ortsteil X,
+   such einen Artikel zum Thema Y, öffne ihn, mach einen Screenshot." — also Navigation
+   über mehrere Seiten inkl. Suche/Klicks bis zu einem Screenshot (oder bis ein
+   Formular auftaucht → dann `form_submit`).
+2. **LAN-Gerät konfigurieren**: „Logge dich auf meinem Router unter `<URL>` ein, stell
+   X um, speichere." — Login auf einem Gerät im Heimnetz (z. B. Router) + Klick-Schritte
+   in der Konfiguration.
+
+## Prinzip (Invarianten bleiben)
+
+- **Der Orchestrator bleibt intelligent, der Runner deterministisch.** Der Runner führt
+  explizite Schritte aus und liefert Screenshots; die visuelle Analyse (Artikel gefunden?
+  richtiges Menü?) macht der Orchestrator. **Kein LLM/Vision im Runner.**
+- **Navigation ist iterativ**: Ein Job ist eine Etappe (z. B. `goto` → Klicks →
+  `screenshot`). Der Orchestrator liest den Screenshot des Results und schickt den
+  Folge-Job (nächster Klick). Das persistente Profil (Cookies/Session) bleibt über Jobs
+  erhalten, dadurch „merkt" sich die Seite den Stand.
+- **Werte verlassen den Pi nie**: Felder tragen nur `value_ref` (Vault-Lookup auf dem Pi),
+  Login-Credentials nur `credential_ref` (verschlüsselter lokaler Store, siehe B-10).
+- **Autonomie-Stufen bleiben**: C1 (Banking/Payment/Credential-Felder als Formularziel)
+  wird in **jedem** Job-Typ am Inbound hart abgelehnt. C2 (Login) bleibt Opt-in:
+  `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` + Host explizit in `PAGE_RUNNER_ALLOWED_HOSTS`
+  (z. B. `fritz.box` bzw. die Router-IP) — perfekt passend für Use-Case 2.
+- Outbound-only bleibt: auch der Router wird vom Pi aus **outbound** angesprochen.
+
+## Job-Schema (Entwurf)
+
+Neuer Typ `browse` (Intake-Aliase: `navigate`, `navigation`), Envelope wie heute
+(`job_id`, `type`, `url`, `timeout_s`), plus:
+
+```json
+{
+  "job_id": "rp-artikel-0001",
+  "type": "browse",
+  "url": "https://www.rp-online.de/krefeld/",
+  "steps": [
+    {"action": "goto", "url": "https://www.rp-online.de/krefeld/"},
+    {"action": "click", "selector": "a[href*='ortssteil-x']"},
+    {"action": "fill", "selector": "#search", "value_ref": "search_term"},
+    {"action": "click", "selector": "#search-submit"},
+    {"action": "wait_for_selector", "selector": ".article-list"},
+    {"action": "click", "selector": ".article-list article:first-child a"},
+    {"action": "wait_for_text", "text": "Krefeld"},
+    {"action": "screenshot"}
+  ],
+  "timeout_s": 120
+}
+```
+
+Step-Aktionen: `goto` (url), `click`, `fill` (selector + `value_ref`), `check`,
+`wait_for_selector`, `wait_for_text`, `scroll`, `screenshot`, `press` (key).
+Optionaler `auth`-Block exakt wie heute bei Login-Jobs (B-10): `credential_ref`,
+`username_selector`, `password_selector`, `submit_selector`, `success_text` /
+`success_url_contains`, `mask_selectors` — nur bei C2-Opt-in, sonst `job_rejected`.
+
+Router-Beispiel (Auszug):
+
+```json
+{
+  "job_id": "router-wlan-0001",
+  "type": "browse",
+  "url": "http://fritz.box",
+  "auth": {
+    "credential_ref": "router_admin",
+    "username_selector": "#username",
+    "password_selector": "#password",
+    "submit_selector": "#login-submit",
+    "success_url_contains": "home.lua",
+    "mask_selectors": ["#password"]
+  },
+  "steps": [
+    {"action": "click", "selector": "a[href*='wlan']"},
+    {"action": "fill", "selector": "#wlan-ssid", "value_ref": "wlan_ssid"},
+    {"action": "click", "selector": "#save"},
+    {"action": "wait_for_text", "text": "Übernommen"},
+    {"action": "screenshot"}
+  ],
+  "timeout_s": 120
+}
+```
+
+## Verhalten im Runner
+
+- Vor Schritt 1: Cookie-/Overlay-Banner auto-accept (Bibliothek aus B-32), wie heute.
+- Zwischen den Schritten menschenähnliches Timing (0,3–1,5 s + Scrollen), wie heute.
+- **Jeder Schritt wird verifiziert** (Selektor sichtbar, Text sichtbar, URL matcht,
+  Feldinhalt nach `fill`); ohne Verifikation gilt der Schritt als fehlgeschlagen.
+- Ende des Jobs: immer Screenshot als Evidence (bestehendes Result-Schema:
+  `status`, `final_url`, `screenshot` — keine Result-Contract-Änderung nötig;
+  `screenshot_selector` bleibt B-35).
+- Fehler-Taxonomie wie gehabt: `selector_not_found` / `page_structure_changed` → Abbruch
+  + Screenshot; `bot_detection` / unlösbares Captcha → `stage_b_required`; `timeout` →
+  1 konfigurierter Retry, dann melden; `network_error` → Retry mit Backoff.
+
+## Akzeptanzkriterien
+
+1. mocksite um eine Kette `index → krefeld → artikel` erweitern; Browse-Job gegen
+   mocksite läuft komplett durch → `success` + Screenshot des Artikels.
+2. Kaputter Selektor in Schritt 3 → sauberes `selector_not_found` mit Screenshot, kein
+   Crash.
+3. Browse-Job mit `auth` gegen Mock-Login (B-10-Fixtures) → `success`, Passwort im
+   Screenshot maskiert.
+4. Browse-Job mit C1-Ziel (Banking/Payment) → `job_rejected` am Inbound, **kein**
+   Browserstart; C2 ohne `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` ebenso abgelehnt.
+5. Captcha-Gate auf der Mock-Seite → `stage_b_required` innerhalb des Job-Timeouts.
+6. Intake-Alias `navigate`/`navigation` wird im Orchestrator normalisiert (koordinierter
+   PR in beiden Repos — Contracts sind laut AGENTS.md frozen).
+7. Unit- + Contract-Tests grün, ruff/black/mypy clean, CI grün.
+
+## Nicht-Ziele
+
+Kein autonomes Entscheiden im Runner (keine Seitensuche „nach Thema" ohne explizite
+Schritte — das bleibt Orchestrator + Screenshot), kein Scraping/Massenbetrieb, keine
+Einzelwert-Overrides im Job, keine Endlosschleifen gegen Bot-Erkennung.
+
+## Umsetzungshinweis
+
+Geringer Aufwand: Der Executor hat die Schritte (fill/click/captcha/wait) bereits;
+`browse` ist im Kern eine wiederholbare Step-Liste + Verifikation + Screenshot am Ende.
+Contract-Änderung (neuer `type` + `steps`) betrifft `docs/contracts/job.schema.json` und
+muss mit dem Orchestrator-Repo koordiniert werden.
