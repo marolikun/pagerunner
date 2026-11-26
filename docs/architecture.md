@@ -69,6 +69,11 @@ inbound ports, LLM at runtime.
   `<profile_dir>/values.json`. Canonical names for common form blocks live in
   `STANDARD_VALUE_REFS` (`session/profile.py`), with case-insensitive aliases in
   `VALUE_REF_ALIASES` (e.g. `vorname` → `first_name`); an exact key always wins over an alias.
+- Optional job field `profile` (B-30, site profiles): a name from
+  `<profile_dir>/site_profiles.json` (`0600`, names only). Resolution happens on the Pi:
+  profile + host of the job URL (longest-suffix match, else `"default"`) → vault ref →
+  value via the normal lookup. No mapping entry → direct lookup (backwards compatible);
+  unknown profile → `profile_value_missing`. Jobs/chat/cloud carry names only, never values.
 - At least one of `success_text` / `success_url_contains` is required for `form_submit`
   jobs — every job must be verifiable (browse jobs verify per step; the signals are
   optional there).

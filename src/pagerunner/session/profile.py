@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from ..errors import ProfileValueMissing, RunnerError
+from .site_profiles import SiteProfileStore
 
 STANDARD_VALUE_REFS: dict[str, str] = {
     "salutation": "salutation (e.g. Mr/Ms)",
@@ -71,6 +72,28 @@ class ProfileStore:
         if canonical is not None and canonical in values:
             return values[canonical]
         raise ProfileValueMissing(f"value_ref not present in local profile: {value_ref}")
+
+    def get_resolved(
+        self,
+        value_ref: str,
+        *,
+        profile: str | None = None,
+        host: str | None = None,
+        site_profiles: SiteProfileStore | None = None,
+    ) -> str:
+        """Resolve a logical value_ref to a value, honoring a site profile (B-30).
+
+        With `profile` set, the mapping layer decides which vault ref the logical name
+        points at for this host; without a mapping entry it falls back to the direct
+        (exact/alias) lookup — same as jobs without a profile. Values still never leave
+        this store; only names travel in jobs/logs.
+        """
+        ref = value_ref
+        if profile is not None:
+            if site_profiles is None:
+                raise RunnerError("internal error: profile job without site profile store")
+            ref = site_profiles.resolve(profile, host, value_ref)
+        return self.get(ref)
 
     def list_refs(self) -> list[str]:
         return sorted(self.load().keys())

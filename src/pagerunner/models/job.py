@@ -75,6 +75,9 @@ class Job(BaseModel):
     job_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     type: Literal["form_submit", "screenshot", "browse"] = "form_submit"
     url: HttpUrl
+    # Optional site profile (B-30): name of a mapping in site_profiles.json on the Pi.
+    # Resolves logical value_refs per host of this job's URL — names only, never values.
+    profile: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     auth: AuthStep | None = None
     cookie_banner_selector: str | None = Field(default=None, max_length=512)
     # Default on: accept-all cookie banners are clicked automatically via a built-in

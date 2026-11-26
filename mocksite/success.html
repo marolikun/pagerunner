@@ -7,5 +7,11 @@
 <body>
   <h1>Vielen Dank</h1>
   <p>Ihre Nachricht wurde uebermittelt.</p>
+  <p id="echo"></p>
+  <script>
+    // echo submitted GET params into the DOM (test hook: lets tests assert WHICH value was sent)
+    const p = new URLSearchParams(location.search);
+    document.getElementById('echo').textContent = [...p.values()].join(' ');
+  </script>
 </body>
 </html>

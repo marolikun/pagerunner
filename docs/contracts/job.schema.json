@@ -277,6 +277,20 @@
       "title": "Url",
       "type": "string"
     },
+    "profile": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile"
+    },
     "auth": {
       "anyOf": [
         {

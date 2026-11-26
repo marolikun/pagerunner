@@ -4,6 +4,7 @@ import contextlib
 import logging
 import random
 import time
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Locator, Page
@@ -21,6 +22,7 @@ from ...errors import (
 from ...models.job import CaptchaStep, FormField, Job
 from ...session.credentials import CredentialStore
 from ...session.profile import ProfileStore
+from ...session.site_profiles import SiteProfileStore
 from ..human import human_pause, humanize_motion
 from ..overlays import (
     BUILTIN_ACCEPT_ALL_SELECTORS,
@@ -53,6 +55,7 @@ def run_form_submit(
     rng: random.Random,
     credentials: CredentialStore | None = None,
     library: OverlayLibrary | None = None,
+    site_profiles: SiteProfileStore | None = None,
 ) -> None:
     """Navigate → optional login (C2) → cookie banner → fields → captcha → submit → verify."""
     _navigate(page, job)
@@ -62,8 +65,18 @@ def run_form_submit(
         run_login(page, job.auth, credentials, rng, job.timeout_s)
     humanize_motion(page, rng)
     _accept_cookies(page, job, rng, library=library)
+    host = urlsplit(str(job.url)).hostname
     for form_field in job.fields:
-        _fill_field(page, form_field, store, rng, job.timeout_s)
+        _fill_field(
+            page,
+            form_field,
+            store,
+            rng,
+            job.timeout_s,
+            job=job,
+            host=host,
+            site_profiles=site_profiles,
+        )
     if job.captcha is not None and not _solve_captcha(page, job.captcha, rng):
         raise StageBRequired("captcha gate present but not solvable automatically")
     humanize_motion(page, rng)
@@ -160,13 +173,22 @@ def _fill_field(
     store: ProfileStore,
     rng: random.Random,
     timeout_s: int,
+    *,
+    job: Job | None = None,
+    host: str | None = None,
+    site_profiles: SiteProfileStore | None = None,
 ) -> None:
     locator = page.locator(field.selector)
     try:
         locator.wait_for(state="visible", timeout=min(timeout_s, _FIELD_WAIT_S) * 1000)
     except PlaywrightTimeoutError as exc:
         raise SelectorNotFound(f"field selector not found: {field.selector}") from exc
-    value = store.get(field.value_ref)
+    value = store.get_resolved(
+        field.value_ref,
+        profile=job.profile if job is not None else None,
+        host=host,
+        site_profiles=site_profiles,
+    )
     human_pause(rng)
     if field.action == "check":
         locator.check()

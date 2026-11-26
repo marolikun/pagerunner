@@ -23,6 +23,7 @@ from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
 from .session.credentials import CredentialStore
 from .session.profile import ProfileStore
+from .session.site_profiles import SiteProfileStore
 from .session.state import ProcessedJobs
 
 logger = logging.getLogger("pagerunner")
@@ -63,6 +64,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_del = prof_actions.add_parser("delete", help="delete a profile value")
     p_del.add_argument("ref")
     prof_actions.add_parser("list", help="list profile value refs (names only, never values)")
+    sp = sub.add_parser(
+        "siteprofile",
+        help="manage site profile mappings (B-30): profile -> host -> logical field -> vault "
+        "ref. Names only — values stay in the vault and are never printed or logged",
+    )
+    sp_actions = sp.add_subparsers(dest="action", required=True)
+    sp_set = sp_actions.add_parser("set", help="map a logical field to a vault ref")
+    sp_set.add_argument("profile", help="site profile name, e.g. 'privat', 'arbeit'")
+    sp_set.add_argument("host", help='host, e.g. "rp-online.de", or "default"')
+    sp_set.add_argument("logical", help="logical field name used in jobs, e.g. 'email'")
+    sp_set.add_argument("ref", help="vault value_ref, e.g. 'email_work'")
+    sp_del = sp_actions.add_parser("delete", help="remove a mapping")
+    sp_del.add_argument("profile")
+    sp_del.add_argument("host")
+    sp_del.add_argument("logical")
+    sp_actions.add_parser("list", help="list site profiles and mappings (names only)")
     return parser
 
 
@@ -107,6 +124,31 @@ def _handle_profile(args: argparse.Namespace, settings: Settings) -> int:
     return 2
 
 
+def _handle_siteprofile(args: argparse.Namespace, settings: Settings) -> int:
+    store = SiteProfileStore(settings.profile_dir)
+    if args.action == "list":
+        profiles = store.load()
+        if not profiles:
+            print("(no site profiles defined)")
+            return 0
+        for profile in sorted(profiles):
+            for host in sorted(profiles[profile]):
+                for logical, ref in sorted(profiles[profile][host].items()):
+                    print(f"{profile} {host} {logical} -> {ref}")
+        return 0
+    if args.action == "set":
+        store.set_mapping(args.profile, args.host, args.logical, args.ref)
+        print(f"mapped {args.profile}/{args.host}: {args.logical} -> {args.ref} (names only)")
+        return 0
+    if args.action == "delete":
+        if store.delete_mapping(args.profile, args.host, args.logical):
+            print(f"deleted mapping {args.profile}/{args.host}: {args.logical}")
+            return 0
+        print(f"no mapping {args.profile}/{args.host}: {args.logical}", file=sys.stderr)
+        return 1
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging()
@@ -115,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_credentials(args, settings)
     if args.command == "profile":
         return _handle_profile(args, settings)
+    if args.command == "siteprofile":
+        return _handle_siteprofile(args, settings)
     if args.job_file is not None:
         raw: Any = json.loads(args.job_file.read_text(encoding="utf-8"))
         result = _execute_once(raw, settings)
