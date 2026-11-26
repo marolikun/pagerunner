@@ -56,7 +56,10 @@ inbound ports, LLM at runtime.
   "cookie_banner_selector": "#cookie-accept",
   "fields": [
     {"selector": "#name", "value_ref": "name", "action": "fill"},
-    {"selector": "#tos", "value_ref": "tos_accepted", "action": "check"}
+    {"selector": "#tos", "value_ref": "tos_accepted", "action": "check"},
+    {"selector": "#country", "value_ref": "country", "action": "select"},
+    {"selector": "#contact-mail", "action": "radio"},
+    {"selector": "#birthdate", "value_ref": "birthdate", "action": "date"}
   ],
   "submit_selector": "#submit",
   "success_text": "Thank you",
@@ -69,6 +72,10 @@ inbound ports, LLM at runtime.
   `<profile_dir>/values.json`. Canonical names for common form blocks live in
   `STANDARD_VALUE_REFS` (`session/profile.py`), with case-insensitive aliases in
   `VALUE_REF_ALIASES` (e.g. `vorname` → `first_name`); an exact key always wins over an alias.
+- `FormField.action` (B-20): `fill` (human-like typing) / `check` / `select` (dropdown by
+  option value, fallback to label) / `date` (input[type=date], `YYYY-MM-DD`) — all verified
+  after the action (`input_value` / selected option / `is_checked`); `radio` needs no
+  `value_ref`, the selector picks the input, verified via `is_checked`.
 - Optional job field `profile` (B-30, site profiles): a name from
   `<profile_dir>/site_profiles.json` (`0600`, names only). Resolution happens on the Pi:
   profile + host of the job URL (longest-suffix match, else `"default"`) → vault ref →

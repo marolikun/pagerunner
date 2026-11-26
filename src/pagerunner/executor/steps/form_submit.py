@@ -183,8 +183,19 @@ def _fill_field(
         locator.wait_for(state="visible", timeout=min(timeout_s, _FIELD_WAIT_S) * 1000)
     except PlaywrightTimeoutError as exc:
         raise SelectorNotFound(f"field selector not found: {field.selector}") from exc
+    if field.action == "radio":
+        # B-20: radio takes no value_ref — the selector picks the input; verify it got checked
+        human_pause(rng)
+        locator.click()
+        human_pause(rng)
+        if not locator.is_checked():
+            raise PageStructureChanged(f"radio verification failed for selector {field.selector}")
+        return
+    value_ref = field.value_ref
+    if value_ref is None:  # only radio may omit it (model-enforced)
+        raise RunnerError(f"internal error: action {field.action!r} without value_ref")
     value = store.get_resolved(
-        field.value_ref,
+        value_ref,
         profile=job.profile if job is not None else None,
         host=host,
         site_profiles=site_profiles,
@@ -192,17 +203,48 @@ def _fill_field(
     human_pause(rng)
     if field.action == "check":
         locator.check()
-    else:
+        if not locator.is_checked():
+            raise PageStructureChanged(f"check verification failed for selector {field.selector}")
+    elif field.action == "select":
+        _select_option(locator, value, field.selector)
+    elif field.action == "date":
+        locator.fill(value)  # input[type=date] expects YYYY-MM-DD
+    else:  # fill: type like a human
         locator.click()
         for char in value:
             locator.press(char)
             time.sleep(rng.uniform(0.02, 0.12))
     human_pause(rng)
-    actual = locator.input_value()
-    if actual != value:
+    if field.action in ("fill", "date"):
+        actual = locator.input_value()
+        if actual != value:
+            raise PageStructureChanged(
+                f"field verification failed for selector {field.selector}",
+                details={"expected_length": len(value), "actual_length": len(actual)},
+            )
+
+
+def _select_option(locator: Locator, value: str, selector: str) -> None:
+    """B-20: pick a dropdown option by value, falling back to the visible label; verified."""
+    try:
+        locator.select_option(value)
+    except PlaywrightError:
+        try:
+            locator.select_option(label=value)
+        except PlaywrightError as exc:
+            raise PageStructureChanged(
+                f"select option not found for {selector}: {value!r}"
+            ) from exc
+    selected = locator.evaluate(
+        "el => { const o = el.selectedOptions[0];"
+        " return o ? {value: o.value, label: o.label} : null; }"
+    )
+    if not (
+        isinstance(selected, dict)
+        and (selected.get("value") == value or selected.get("label") == value)
+    ):
         raise PageStructureChanged(
-            f"field verification failed for selector {field.selector}",
-            details={"expected_length": len(value), "actual_length": len(actual)},
+            f"select verification failed for {selector}", details={"expected": value}
         )
 
 
