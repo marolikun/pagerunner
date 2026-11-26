@@ -17,6 +17,46 @@ class CaptchaStep(BaseModel):
     challenge_selector: str | None = Field(default=None, max_length=512)
 
 
+class BrowseStep(BaseModel):
+    """One verified navigation step of a `browse` job (B-37). Values only via refs."""
+
+    action: Literal[
+        "goto",
+        "click",
+        "fill",
+        "check",
+        "wait_for_selector",
+        "wait_for_text",
+        "scroll",
+        "screenshot",
+        "press",
+    ]
+    selector: str | None = Field(default=None, min_length=1, max_length=512)
+    value_ref: str | None = Field(default=None, min_length=1, max_length=128)
+    url: str | None = Field(default=None, min_length=1, max_length=2048)
+    text: str | None = Field(default=None, min_length=1, max_length=512)
+    key: str | None = Field(default=None, min_length=1, max_length=32)
+    timeout_s: int | None = Field(default=None, ge=1, le=3600)
+
+    @model_validator(mode="after")
+    def require_step_fields(self) -> Self:
+        required = {
+            "goto": ("url",),
+            "click": ("selector",),
+            "check": ("selector",),
+            "fill": ("selector", "value_ref"),
+            "wait_for_selector": ("selector",),
+            "wait_for_text": ("text",),
+            "press": ("key",),
+            "scroll": (),
+            "screenshot": (),
+        }[self.action]
+        for field in required:
+            if getattr(self, field) is None:
+                raise ValueError(f"step action {self.action!r} requires {field!r}")
+        return self
+
+
 class AuthStep(BaseModel):
     """Login step (autonomy stage C2). Credentials are referenced, never embedded."""
 
@@ -33,7 +73,7 @@ class Job(BaseModel):
     """Validated inbound job envelope. Values are referenced, never embedded."""
 
     job_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
-    type: Literal["form_submit", "screenshot"] = "form_submit"
+    type: Literal["form_submit", "screenshot", "browse"] = "form_submit"
     url: HttpUrl
     auth: AuthStep | None = None
     cookie_banner_selector: str | None = Field(default=None, max_length=512)
@@ -42,6 +82,9 @@ class Job(BaseModel):
     # page). Set false to leave banners untouched.
     accept_cookies: bool = True
     fields: list[FormField] = Field(default_factory=list)
+    # browse jobs (B-37): verified step list; the runner always captures a screenshot
+    # (success and failure), so a "screenshot" step is an accepted no-op marker.
+    steps: list[BrowseStep] = Field(default_factory=list, max_length=50)
     submit_selector: str | None = Field(default=None, max_length=512)
     success_text: str | None = Field(default=None, max_length=512)
     success_url_contains: str | None = Field(default=None, max_length=512)
@@ -62,9 +105,27 @@ class Job(BaseModel):
             # Navigate + screenshot only: no login, no form steps, no success signal needed.
             if self.auth is not None:
                 raise ValueError("screenshot jobs do not support auth; use form_submit with auth")
-            if self.fields or self.submit_selector or self.captcha is not None:
-                raise ValueError("screenshot jobs must not define fields/submit_selector/captcha")
+            if self.fields or self.submit_selector or self.captcha is not None or self.steps:
+                raise ValueError(
+                    "screenshot jobs must not define fields/submit_selector/captcha/steps"
+                )
             return self
+        if self.type == "browse":
+            # B-37: step list instead of a single form; auth block allowed (C2, gated in the
+            # validator); success signals optional (each step verifies itself).
+            if not self.steps:
+                raise ValueError("browse jobs need at least one step")
+            if self.fields or self.submit_selector or self.captcha is not None:
+                raise ValueError(
+                    "browse jobs must not define fields/submit_selector/captcha; use steps"
+                )
+            if self.auth is not None and not (
+                self.auth.success_text or self.auth.success_url_contains
+            ):
+                raise ValueError("auth block must define success_text or success_url_contains")
+            return self
+        if self.steps:
+            raise ValueError("form_submit jobs must not define steps; use type browse")
         has_form_steps = bool(self.fields) and self.submit_selector is not None
         if self.auth is None and not has_form_steps:
             raise ValueError("job needs an auth block or fields + submit_selector")

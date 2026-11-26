@@ -1,0 +1,15 @@
+{
+  "job_id": "mock-browse-0001",
+  "type": "browse",
+  "url": "http://127.0.0.1:8765/news.html",
+  "steps": [
+    {"action": "click", "selector": "#link-krefeld"},
+    {"action": "fill", "selector": "#search", "value_ref": "message"},
+    {"action": "click", "selector": "#search-submit"},
+    {"action": "wait_for_selector", "selector": "#headline"},
+    {"action": "wait_for_text", "text": "Krefeld"},
+    {"action": "screenshot"}
+  ],
+  "success_text": "Artikel",
+  "timeout_s": 60
+}
