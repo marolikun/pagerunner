@@ -26,6 +26,7 @@ milestone, P2 = later, P3 = idea/parked.
 | --- | --- | --- | --- | --- |
 | B-28 | P0 | **Orchestrator-Queue (Mistral-Cloud)**: app `pagerunner-orchestrator` deployed 2026-11-21; Pi switched via `tools/pi-cloud-switch.sh`, contract check PASSED, polls live (204); intake+readback via connector (B-31); app-level `ORCH_API_KEY` removed again (workspace secret only) + module redeployed and verified (no 401, enqueue 201) | done | full notes in `docs/cloud-orchestrator.md` / runbook §7 |
 | B-12 | P1 | Hard per-job watchdog timeout (process-level kill of a hanging browser, beyond Playwright timeouts) | planned | protects against stuck pages |
+| B-37 | P1 | **Job-Typ `browse` (Alias `navigate`) — „komplexere Navigation"**: Schrittliste (`goto`/`click`/`fill`/`wait_for_*`/`scroll`/`screenshot`) mit Verifikation je Schritt, Ergebnis = Result + Screenshot; Orchestrator steuert die Navigation iterativ über die Screenshots (kein LLM im Runner). Inkl. optionalem `auth`-Block für LAN-Geräte wie den Router (`credential_ref` + Host in `PAGE_RUNNER_ALLOWED_HOSTS`, C2-Opt-in; C1 bleibt in jedem Job-Typ hart geblockt). Use-Cases: rp-online.de Rubrik/Ortsteil → Artikel öffnen → Screenshot; Router-Login + Konfiguration speichern. Vollständige Anforderung: [browse-jobs.md](browse-jobs.md) | next | deckt B-21 teilweise ab; Contract-Änderung (`type` + `steps`) → koordinierter PR in beiden Repos |
 
 ## Later milestones
 
