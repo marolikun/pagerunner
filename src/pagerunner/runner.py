@@ -15,6 +15,7 @@ from .config import Settings
 from .errors import RunnerError
 from .executor.browser import BrowserSession
 from .executor.overlays import OverlayLibrary
+from .executor.steps.browse import run_browse
 from .executor.steps.form_submit import run_form_submit
 from .executor.steps.screenshot import run_screenshot
 from .inbound.validator import validate_job
@@ -99,6 +100,8 @@ def _execute(
     try:
         if job.type == "screenshot":
             run_screenshot(session.page, job, store, rng, library=library)
+        elif job.type == "browse":
+            run_browse(session.page, job, store, rng, credentials=credentials, library=library)
         else:
             run_form_submit(session.page, job, store, rng, credentials=credentials, library=library)
         screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)

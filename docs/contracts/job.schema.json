@@ -72,6 +72,115 @@
       "title": "AuthStep",
       "type": "object"
     },
+    "BrowseStep": {
+      "description": "One verified navigation step of a `browse` job (B-37). Values only via refs.",
+      "properties": {
+        "action": {
+          "enum": [
+            "goto",
+            "click",
+            "fill",
+            "check",
+            "wait_for_selector",
+            "wait_for_text",
+            "scroll",
+            "screenshot",
+            "press"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "selector": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selector"
+        },
+        "value_ref": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value Ref"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "timeout_s": {
+          "anyOf": [
+            {
+              "maximum": 3600,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout S"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "BrowseStep",
+      "type": "object"
+    },
     "CaptchaStep": {
       "properties": {
         "selector": {
@@ -155,7 +264,8 @@
       "default": "form_submit",
       "enum": [
         "form_submit",
-        "screenshot"
+        "screenshot",
+        "browse"
       ],
       "title": "Type",
       "type": "string"
@@ -201,6 +311,14 @@
         "$ref": "#/$defs/FormField"
       },
       "title": "Fields",
+      "type": "array"
+    },
+    "steps": {
+      "items": {
+        "$ref": "#/$defs/BrowseStep"
+      },
+      "maxItems": 50,
+      "title": "Steps",
       "type": "array"
     },
     "submit_selector": {

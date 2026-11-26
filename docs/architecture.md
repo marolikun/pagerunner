@@ -38,7 +38,7 @@ inbound ports, LLM at runtime.
 | Job inbound | `inbound/poller.py` | Outbound GET of the next job; network errors → `network_error` with backoff |
 | Validation | `inbound/validator.py` | Schema validation + stage C rejection (login/banking/payment/credentials), HTTPS-only except localhost |
 | Orchestration | `runner.py` | Per-job lifecycle, retry policy, taxonomy → status mapping, screenshot capture |
-| Executor | `executor/` | Persistent Chromium context (headful under Xvfb), anti-detect init script, human-like timing, `login` step (stage C2) + `form_submit` steps with per-step verification; password fields masked in screenshots |
+| Executor | `executor/` | Persistent Chromium context (headful under Xvfb), anti-detect init script, human-like timing, `login` step (stage C2) + `form_submit` steps with per-step verification + `browse` step lists (B-37); password fields masked in screenshots |
 | Session | `session/profile.py`, `session/credentials.py` | Value store (`values.json`) and encrypted credential store (`credentials.enc` + `.key`, Fernet/AES-GCM, dir `0700`, files `0600`); jobs only carry `value_ref` / `credential_ref` |
 | Reporting | `report/reporter.py`, `report/outbox.py` | Outbound POST of result JSON + screenshot (multipart); on failure the result is spooled in the local outbox (`PAGE_RUNNER_OUTBOX_DIR`) and retried on the next cycle/startup — no result is lost |
 | State | `session/state.py` | `processed.json` (mode `0600`): terminal results per `job_id`, so re-delivered jobs are not executed twice (idempotent) |
@@ -69,8 +69,23 @@ inbound ports, LLM at runtime.
   `<profile_dir>/values.json`. Canonical names for common form blocks live in
   `STANDARD_VALUE_REFS` (`session/profile.py`), with case-insensitive aliases in
   `VALUE_REF_ALIASES` (e.g. `vorname` → `first_name`); an exact key always wins over an alias.
-- At least one of `success_text` / `success_url_contains` is required — every job must
-  be verifiable.
+- At least one of `success_text` / `success_url_contains` is required for `form_submit`
+  jobs — every job must be verifiable (browse jobs verify per step; the signals are
+  optional there).
+
+### Browse jobs (`type: "browse"`, B-37)
+
+Multi-step navigation (e.g. section → search → article → screenshot). The `steps` list
+runs after navigate → optional `auth` login (C2) → cookie-banner accept; every step is
+verified (`fill` re-reads the input, `check` re-reads the checkbox, `wait_for_*` wait for
+visibility/text). `goto` step URLs get the same policy as the job URL (C1 rejection, plain
+HTTP only for loopback/private hosts). The runner always captures a screenshot (success and
+failure), so a `screenshot` step is an accepted no-op marker. Full requirement:
+[browse-jobs.md](browse-jobs.md); example: `examples/job_mock_browse.json`.
+
+Step actions: `goto` (url), `click` (selector), `fill` (selector + `value_ref`), `check`
+(selector), `wait_for_selector` (selector), `wait_for_text` (text), `scroll` (optional
+selector), `screenshot`, `press` (key); each step accepts an optional `timeout_s` override.
 
 ### Result (outbound, `models/result.py`)
 

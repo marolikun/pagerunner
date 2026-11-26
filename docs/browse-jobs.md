@@ -1,5 +1,10 @@
 # Anforderung B-37: Job-Typ `browse` — „komplexere Navigation" auf Webseiten
 
+> **Status:** implementiert — Runner: Job-Typ `browse` + `steps` (`models/job.py`,
+> `executor/steps/browse.py`, Contract `docs/contracts/job.schema.json` regeneriert, Tests);
+> Orchestrator: Intake-Aliase `navigate`/`navigation` → `browse` ( koordinierter PR).
+> Siehe Backlog B-37.
+
 ## Use-Cases (PO)
 
 1. **Artikel finden und öffnen**: „Geh auf rp-online.de, Rubrik Krefeld / Ortsteil X,

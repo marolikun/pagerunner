@@ -1,0 +1,145 @@
+from __future__ import annotations
+
+import logging
+import random
+from urllib.parse import urljoin
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Locator, Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+from ...errors import (
+    BotDetection,
+    NetworkFailure,
+    PageStructureChanged,
+    RunnerError,
+    RunnerTimeout,
+    SelectorNotFound,
+)
+from ...models.job import BrowseStep, FormField, Job
+from ...session.credentials import CredentialStore
+from ...session.profile import ProfileStore
+from ..human import human_pause, humanize_motion
+from ..overlays import OverlayLibrary
+from .form_submit import _accept_cookies, _fill_field, _navigate, _verify_success
+from .login import run_login
+
+logger = logging.getLogger("pagerunner")
+
+_STEP_WAIT_S = 15
+_SCROLL_DELTA = 400
+
+
+def run_browse(
+    page: Page,
+    job: Job,
+    store: ProfileStore,
+    rng: random.Random,
+    credentials: CredentialStore | None = None,
+    library: OverlayLibrary | None = None,
+) -> None:
+    """browse job (B-37): navigate -> optional login (C2) -> cookie banner -> verified steps.
+
+    The runner captures the evidence screenshot after this returns (success or failure),
+    so an explicit "screenshot" step is an accepted no-op marker.
+    """
+    _navigate(page, job)
+    if job.auth is not None:
+        if credentials is None:
+            raise RunnerError("internal error: auth job without credential store")
+        run_login(page, job.auth, credentials, rng, job.timeout_s)
+    humanize_motion(page, rng)
+    _accept_cookies(page, job, rng, library=library)
+    for index, step in enumerate(job.steps, start=1):
+        _run_step(page, step, job, store, rng, index)
+        human_pause(rng)
+    humanize_motion(page, rng)
+    if job.success_text or job.success_url_contains:
+        _verify_success(page, job)
+
+
+def _step_timeout_ms(step: BrowseStep, job: Job) -> int:
+    return (step.timeout_s or min(job.timeout_s, _STEP_WAIT_S)) * 1000
+
+
+def _required(step: BrowseStep, field: str) -> str:
+    value: str | None = getattr(step, field)
+    if value is None:  # guaranteed present by BrowseStep validation
+        raise RunnerError(f"internal error: step {step.action!r} without {field!r}")
+    return value
+
+
+def _wait_visible(page: Page, step: BrowseStep, job: Job) -> Locator:
+    locator = page.locator(_required(step, "selector"))
+    try:
+        locator.wait_for(state="visible", timeout=_step_timeout_ms(step, job))
+    except PlaywrightTimeoutError as exc:
+        raise SelectorNotFound(f"step {step.action}: selector not found: {step.selector}") from exc
+    return locator
+
+
+def _goto(page: Page, step: BrowseStep, job: Job) -> None:
+    # relative goto URLs resolve against the current page
+    url = urljoin(page.url, _required(step, "url"))
+    timeout_ms = (step.timeout_s or job.timeout_s) * 1000
+    try:
+        response = page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+    except PlaywrightTimeoutError as exc:
+        raise RunnerTimeout(f"goto {url} timed out") from exc
+    except PlaywrightError as exc:
+        raise NetworkFailure(f"goto {url} failed: {exc}") from exc
+    if response is not None and response.status == 403:
+        raise BotDetection("HTTP 403 on goto — possible bot detection")
+    if response is not None and response.status >= 400:
+        raise NetworkFailure(f"HTTP {response.status} on goto {url}")
+
+
+def _run_step(
+    page: Page,
+    step: BrowseStep,
+    job: Job,
+    store: ProfileStore,
+    rng: random.Random,
+    index: int,
+) -> None:
+    logger.info("browse step %d/%d: %s", index, len(job.steps), step.action)
+    if step.action == "goto":
+        _goto(page, step, job)
+    elif step.action == "click":
+        _wait_visible(page, step, job).click()
+    elif step.action == "check":
+        locator = _wait_visible(page, step, job)
+        locator.check()
+        if not locator.is_checked():
+            raise PageStructureChanged(f"check verification failed for selector {step.selector}")
+    elif step.action == "fill":
+        _fill_field(
+            page,
+            FormField(
+                selector=_required(step, "selector"),
+                value_ref=_required(step, "value_ref"),
+                action="fill",
+            ),
+            store,
+            rng,
+            step.timeout_s or job.timeout_s,
+        )
+    elif step.action == "wait_for_selector":
+        _wait_visible(page, step, job)
+    elif step.action == "wait_for_text":
+        text = _required(step, "text")
+        try:
+            page.get_by_text(text, exact=False).first.wait_for(
+                state="visible", timeout=_step_timeout_ms(step, job)
+            )
+        except PlaywrightTimeoutError as exc:
+            raise PageStructureChanged(f"text not found: {text!r}") from exc
+    elif step.action == "scroll":
+        if step.selector:
+            _wait_visible(page, step, job).scroll_into_view_if_needed()
+        else:
+            page.mouse.wheel(0, _SCROLL_DELTA)
+    elif step.action == "screenshot":
+        logger.info("browse screenshot step: evidence screenshot is captured by the runner")
+    elif step.action == "press":
+        page.keyboard.press(_required(step, "key"))

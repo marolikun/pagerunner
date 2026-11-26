@@ -97,10 +97,28 @@ def validate_job(
             )
     if url.startswith("http://") and not _is_local_host(host):
         raise JobRejected("plain http is only allowed for loopback/private hosts")
-    for field in job.fields:
-        if field.value_ref.lower() in _FORBIDDEN_VALUE_REFS:
+    # browse jobs (B-37): every goto step URL gets the same policy as the job URL.
+    if job.type == "browse":
+        for step in job.steps:
+            if step.url:
+                step_url = step.url
+                step_host = urlsplit(step_url).hostname
+                if any(part in step_url.lower() for part in _FORBIDDEN_URL_PARTS):
+                    raise JobRejected(
+                        "stage C1: banking/payment URLs are always rejected",
+                        details={"host": step_host, "step": step.action},
+                    )
+                if step_url.startswith("http://") and not _is_local_host(step_host):
+                    raise JobRejected(
+                        "plain http is only allowed for loopback/private hosts",
+                        details={"host": step_host, "step": step.action},
+                    )
+    value_refs = [field.value_ref for field in job.fields]
+    value_refs += [step.value_ref for step in job.steps if step.value_ref]
+    for value_ref in value_refs:
+        if value_ref.lower() in _FORBIDDEN_VALUE_REFS:
             raise JobRejected(
                 "credential-like value_ref is rejected; use auth.credential_ref instead",
-                details={"value_ref": field.value_ref},
+                details={"value_ref": value_ref},
             )
     return job

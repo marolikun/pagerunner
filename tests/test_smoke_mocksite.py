@@ -127,3 +127,97 @@ def test_login_flow_success(
     assert result.error is None
     assert result.screenshot is not None
     assert Path(result.screenshot).is_file()
+
+
+def _browse_job(base: str, **overrides: Any) -> dict[str, Any]:
+    job: dict[str, Any] = {
+        "job_id": "smoke-browse",
+        "type": "browse",
+        "url": f"{base}/news.html",
+        "steps": [
+            {"action": "click", "selector": "#link-krefeld"},
+            {"action": "fill", "selector": "#search", "value_ref": "message"},
+            {"action": "click", "selector": "#search-submit"},
+            {"action": "wait_for_selector", "selector": "#headline"},
+            {"action": "wait_for_text", "text": "Krefeld"},
+            {"action": "screenshot"},
+        ],
+        "success_text": "Artikel",
+    }
+    job.update(overrides)
+    return job
+
+
+def test_browse_navigation_chain_success(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    result = run_job(_browse_job(mocksite_base), settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.error is None
+    assert result.final_url is not None and "article.html" in result.final_url
+    assert result.screenshot is not None
+    assert Path(result.screenshot).is_file()
+
+
+def test_browse_broken_step_selector_reports_selector_not_found(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-browse-broken",
+        steps=[{"action": "click", "selector": "#does-not-exist"}],
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "selector_not_found"
+    assert result.screenshot is not None
+    assert Path(result.screenshot).is_file()
+
+
+def test_browse_with_auth_login_success(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    credentials = CredentialStore(settings.credentials_store)
+    credentials.set("mock_admin", "mock-user", "mock-pass-123")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-browse-auth",
+        url=f"{mocksite_base}/login.html",
+        steps=[
+            {"action": "wait_for_selector", "selector": "#login-submit"},
+            {"action": "screenshot"},
+        ],
+        auth={
+            "credential_ref": "mock_admin",
+            "username_selector": "#username",
+            "password_selector": "#password",
+            "submit_selector": "#login-submit",
+            "success_url_contains": "dashboard.html",
+            "mask_selectors": ["#password"],
+        },
+        success_text="Dashboard",
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.error is None
+    assert result.screenshot is not None
+    assert Path(result.screenshot).is_file()
