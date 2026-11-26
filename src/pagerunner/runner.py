@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import random
 import re
+import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, ViewportSize
 
 from .config import Settings
-from .errors import RunnerError
+from .errors import RunnerError, RunnerTimeout
 from .executor.browser import BrowserSession
 from .executor.overlays import OverlayLibrary
 from .executor.steps.browse import run_browse
@@ -29,6 +32,41 @@ from .session.state import ProcessedJobs
 _RETRYABLE_TAXONOMIES = frozenset({"timeout", "network_error"})
 _STAGE_B_TAXONOMIES = frozenset({"stage_b_required", "captcha_unsolvable", "bot_detection"})
 _MAX_ATTEMPTS = 2
+
+logger = logging.getLogger("pagerunner")
+
+# Hard per-job watchdog (B-12): Playwright timeouts cover waits, but a wedged browser
+# process can hang a call forever. After job.timeout_s + grace, SIGKILL the browser
+# children; the in-flight call then fails and is reported as taxonomy `timeout`.
+_WATCHDOG_GRACE_S = 30.0
+
+
+class _Watchdog:
+    """Timer that hard-kills the browser session when the deadline passes."""
+
+    def __init__(self, session: BrowserSession, deadline_s: float) -> None:
+        self._session = session
+        self._deadline_s = deadline_s
+        self.fired = threading.Event()
+        self._timer = threading.Timer(deadline_s, self._fire)
+
+    def start(self) -> None:
+        self._timer.start()
+
+    def cancel(self) -> None:
+        self._timer.cancel()
+
+    def _fire(self) -> None:
+        self.fired.set()
+        try:
+            killed = self._session.kill()
+        except Exception:
+            killed = 0
+        logger.warning(
+            "watchdog fired after %.0fs: hard-killed %d browser process(es)",
+            self._deadline_s,
+            killed,
+        )
 
 
 def run_job(
@@ -99,6 +137,8 @@ def _execute(
     mask_selectors = job.auth.mask_selectors if job.auth is not None else []
     library = OverlayLibrary.from_settings(settings)
     site_profiles = SiteProfileStore(settings.profile_dir)
+    watchdog = _Watchdog(session, job.timeout_s + _WATCHDOG_GRACE_S)
+    watchdog.start()
     try:
         if job.type == "screenshot":
             run_screenshot(session.page, job, store, rng, library=library)
@@ -125,12 +165,24 @@ def _execute(
         screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)
         return _report_url(session.page.url), screenshot
     except RunnerError as exc:
+        if watchdog.fired:
+            exc = RunnerTimeout(
+                f"watchdog: hard-killed hanging browser after "
+                f"{job.timeout_s + _WATCHDOG_GRACE_S:.0f}s (was {exc.taxonomy}: {exc.message})"
+            )
         with contextlib.suppress(Exception):
             exc.details["screenshot"] = _capture_screenshot(
                 session.page, settings, job, mask_selectors
             )
+        raise exc
+    except PlaywrightError as exc:
+        if watchdog.fired:
+            raise RunnerTimeout(
+                "watchdog: hard-killed hanging browser (browser closed mid-call)"
+            ) from exc
         raise
     finally:
+        watchdog.cancel()
         session.close()
 
 

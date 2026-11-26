@@ -114,15 +114,17 @@ def test_intake_type_alias_patch_normalizes_natural_language_types(tmp_path: Pat
 
 
 def test_backlog_refresh_statuses() -> None:
-    # refresh (PR #46): B-28 must be done, recent deliveries B-31..B-34 present as done,
-    # B-30 next, B-35 planned
+    # guard: key rows present; done-ness tracks the delivered PRs
+    # (B-28 cloud queue, B-31..B-34 intake/values, B-37 browse #56, B-30 site profiles #58,
+    # B-12 watchdog in this PR); B-35 still planned
     backlog = (REPO / "docs" / "backlog.md").read_text(encoding="utf-8")
-    for row_id in ("B-28", "B-31", "B-32", "B-33", "B-34", "B-30", "B-35"):
+    for row_id in ("B-28", "B-31", "B-32", "B-33", "B-34", "B-30", "B-35", "B-37", "B-12"):
         assert f"| {row_id} " in backlog, row_id
-    b28 = next(line for line in backlog.splitlines() if line.startswith("| B-28 "))
-    assert "| done |" in b28
-    b30 = next(line for line in backlog.splitlines() if line.startswith("| B-30 "))
-    assert "| next |" in b30
+    for row_id in ("B-28", "B-30", "B-37", "B-12"):
+        row = next(line for line in backlog.splitlines() if line.startswith(f"| {row_id} "))
+        assert "| done |" in row, row_id
+    b35 = next(line for line in backlog.splitlines() if line.startswith("| B-35 "))
+    assert "| planned |" in b35
 
 
 def test_readback_patch_adds_result_getter_route() -> None:

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import os
+import signal
 from dataclasses import dataclass
 
 from playwright.sync_api import BrowserContext, Page, Playwright, ViewportSize, sync_playwright
@@ -12,6 +14,53 @@ _USER_AGENT = (
     "(KHTML, like Gecko) Chrome/131.0.6778.85 Safari/537.36"
 )
 _WEBDRIVER_NEUTRALIZER = "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+
+
+def _child_pids(parent_pid: int, proc_root: str = "/proc") -> list[int]:
+    """Direct child PIDs of `parent_pid` by scanning procfs (no psutil dependency)."""
+    pids: list[int] = []
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return pids
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"{proc_root}/{entry}/stat", encoding="utf-8") as fh:
+                # format: "pid (comm) state ppid ..." — comm may contain spaces/parens
+                parts = fh.read().rsplit(")", 1)[1].split()
+            ppid = int(parts[1])
+        except (OSError, IndexError, ValueError):
+            continue
+        if ppid == parent_pid:
+            pids.append(int(entry))
+    return pids
+
+
+def _is_browser_process(pid: int, proc_root: str = "/proc") -> bool:
+    try:
+        with open(f"{proc_root}/{pid}/cmdline", "rb") as fh:
+            cmdline = fh.read().decode("utf-8", "replace")
+    except OSError:
+        return False
+    return "chrome" in cmdline
+
+
+def kill_browser_children(proc_root: str = "/proc") -> int:
+    """SIGKILL all Chromium child processes of this process (watchdog, B-12).
+
+    Returns the number of processes signalled. Best-effort: never raises.
+    """
+    killed = 0
+    for pid in _child_pids(os.getpid(), proc_root):
+        if _is_browser_process(pid, proc_root):
+            try:
+                os.kill(pid, signal.SIGKILL)
+                killed += 1
+            except OSError:
+                continue
+    return killed
 
 
 @dataclass
@@ -45,3 +94,7 @@ class BrowserSession:
             self.context.close()
         with contextlib.suppress(Exception):
             self.playwright.stop()
+
+    def kill(self) -> int:
+        """Hard-kill the browser process tree (watchdog path, B-12). Returns killed count."""
+        return kill_browser_children()
