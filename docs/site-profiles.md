@@ -1,5 +1,12 @@
 # Site-Profile: passende Werte pro Webseite (Alias vs. Haupt-Mail, privat vs. Arbeit …)
 
+> **Status:** implementiert (B-30) — `session/site_profiles.py` (`site_profiles.json`,
+> `0600`, längster Suffix-Match + `default`-Fallback), optionales Job-Feld `profile`
+> (Contract `job.schema.json`), CLI `pagerunner siteprofile list/set/delete`,
+> Auflösung in `ProfileStore.get_resolved` (Executor `form_submit` + `browse`).
+> Backwards kompatibel: ohne `profile` / ohne Mapping-Eintrag direkter Vault-Lookup;
+> unbekanntes Profil → `profile_value_missing`.
+
 ## Problem heute
 Der Vault ist flach (`values.json`: name → wert) und der Job trägt `value_ref`. derselbe
 logische Feldname (z. B. `email`) braucht aber pro Seite unterschiedliche Werte — das wird

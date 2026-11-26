@@ -1,0 +1,26 @@
+{
+  "privat": {
+    "default": {
+      "email": "email",
+      "name": "name",
+      "phone": "phone"
+    }
+  },
+  "arbeit": {
+    "default": {
+      "email": "email_work",
+      "name": "name_work"
+    },
+    "firma.example": {
+      "email": "email_firma"
+    }
+  },
+  "newsletter": {
+    "default": {
+      "email": "email_alias"
+    },
+    "rp-online.de": {
+      "email": "email_alias"
+    }
+  }
+}

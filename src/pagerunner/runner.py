@@ -23,6 +23,7 @@ from .models.job import Job
 from .models.result import ErrorPayload, Result
 from .session.credentials import CredentialStore
 from .session.profile import ProfileStore
+from .session.site_profiles import SiteProfileStore
 from .session.state import ProcessedJobs
 
 _RETRYABLE_TAXONOMIES = frozenset({"timeout", "network_error"})
@@ -97,13 +98,30 @@ def _execute(
         raise RunnerError(f"browser session failed to start: {exc}") from exc
     mask_selectors = job.auth.mask_selectors if job.auth is not None else []
     library = OverlayLibrary.from_settings(settings)
+    site_profiles = SiteProfileStore(settings.profile_dir)
     try:
         if job.type == "screenshot":
             run_screenshot(session.page, job, store, rng, library=library)
         elif job.type == "browse":
-            run_browse(session.page, job, store, rng, credentials=credentials, library=library)
+            run_browse(
+                session.page,
+                job,
+                store,
+                rng,
+                credentials=credentials,
+                library=library,
+                site_profiles=site_profiles,
+            )
         else:
-            run_form_submit(session.page, job, store, rng, credentials=credentials, library=library)
+            run_form_submit(
+                session.page,
+                job,
+                store,
+                rng,
+                credentials=credentials,
+                library=library,
+                site_profiles=site_profiles,
+            )
         screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)
         return _report_url(session.page.url), screenshot
     except RunnerError as exc:

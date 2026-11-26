@@ -221,3 +221,58 @@ def test_browse_with_auth_login_success(
     assert result.error is None
     assert result.screenshot is not None
     assert Path(result.screenshot).is_file()
+
+
+def test_form_submit_with_site_profile_host_specific_value(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    from pagerunner.session.site_profiles import SiteProfileStore
+
+    site_profiles = SiteProfileStore(settings.profile_dir)
+    site_profiles.set_mapping("arbeit", "default", "name", "name")
+    site_profiles.set_mapping("arbeit", "localhost", "name", "name_work")
+    # success.html echoes the submitted GET params into the DOM, so the success text
+    # proves WHICH vault value was used per host
+    base_local = mocksite_base.replace("127.0.0.1", "localhost")
+    result_local = run_job(
+        _job(base_local, job_id="smoke-prof-local", profile="arbeit", success_text="Erika Arbeit"),
+        settings,
+        store=store,
+        rng=rng,
+    )
+    assert result_local.status == "success", result_local.error
+    result_ip = run_job(
+        _job(
+            mocksite_base, job_id="smoke-prof-ip", profile="arbeit", success_text="Erika Musterfrau"
+        ),
+        settings,
+        store=store,
+        rng=rng,
+    )
+    assert result_ip.status == "success", result_ip.error
+
+
+def test_job_with_unknown_site_profile_fails_cleanly(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    result = run_job(
+        _job(mocksite_base, job_id="smoke-prof-unknown", profile="gibtsnicht"),
+        settings,
+        store=store,
+        rng=rng,
+    )
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "profile_value_missing"

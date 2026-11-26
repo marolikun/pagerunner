@@ -109,6 +109,28 @@ Aliase werden case-insensitiv aufgelöst, wenn der exakte Key fehlt (`value_ref:
 `VALUE_REF_ALIASES`. Weitere eigene Werte (z. B. `email_alias`) legst du wie gehabt mit
 `profile set <ref>` an. Werte verlassen den Pi nie.
 
+**Site-Profile (B-30):** pro Webseite das passende Wertepaar, ohne kryptische Einzel-Refs.
+Mapping-Datei `site_profiles.json` (gleiches Verzeichnis wie `values.json`, `0600`) —
+hält nur **Namen** (Profil → Host/`default` → logischer Feldname → vault-ref):
+
+```bash
+sudo cp examples/site_profiles.example.json /var/lib/pagerunner/profile/site_profiles.json
+sudo chown pagerunner:pagerunner /var/lib/pagerunner/profile/site_profiles.json
+sudo chmod 600 /var/lib/pagerunner/profile/site_profiles.json
+# oder per CLI (zeigt/schreibt nur Namen, nie Werte):
+$PR siteprofile set arbeit default email email_work
+$PR siteprofile set arbeit rp-online.de email email_alias
+$PR siteprofile list
+$PR siteprofile delete arbeit rp-online.de email
+```
+
+Der Job trägt optional `"profile": "arbeit"`; die Felder bleiben logisch
+(`"value_ref": "email"`). Auflösung auf dem Pi: Profil + Host der Job-URL (längster
+Suffix-Match, sonst `default`) → vault-ref → Wert. Fehlt ein Mapping-Eintrag → direkter
+Vault-Lookup (abwärtskompatibel); ohne `profile` verhält sich alles wie bisher.
+Unbekanntes Profil → Job bricht mit `profile_value_missing` ab (kein Leak).
+Konzept: [site-profiles.md](site-profiles.md).
+
 ## 3b. Credentials for login jobs (stage C2, opt-in)
 
 ```bash

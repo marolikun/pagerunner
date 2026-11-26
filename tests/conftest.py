@@ -16,6 +16,7 @@ MOCKSITE_DIR = Path(__file__).resolve().parent.parent / "mocksite"
 
 SYNTHETIC_VALUES = {
     "name": "Erika Musterfrau",
+    "name_work": "Erika Arbeit",
     "email": "erika@example.invalid",
     "message": "Hallo von der Mock-Seite",
 }

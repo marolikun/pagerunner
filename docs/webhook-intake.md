@@ -66,6 +66,9 @@ Regeln:
   Namen mappen, z. B. `value_ref: "email_alias"` statt `"email"`. Fehlt ein Eintrag, Job mit
   `profile_value_missing` fehlschlagen lassen, Nutzer um `profile set <ref>` auf dem Pi bitten
   und Job neu enqueuen — niemals den Wert selbst in den Chat schreiben.
+- Site-Profile (B-30): „mit meinem Arbeits-Profil“ / „privat“ → optionales Job-Feld
+  `"profile": "arbeit"` (Name aus `site_profiles.json` auf dem Pi; die Felder bleiben logisch,
+  z. B. `"value_ref": "email"`).
 - Banking/Payment-Anfragen immer ablehnen (wird serverseitig sowieso mit 422 abgelehnt, C1).
 - Antworte nach dem Enqueue kurz: job_id + 201/Fehler. Kein Screenshot-Bild in den Chat laden.
 ```

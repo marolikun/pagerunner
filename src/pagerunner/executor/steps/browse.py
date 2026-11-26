@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import random
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Locator, Page
@@ -19,6 +19,7 @@ from ...errors import (
 from ...models.job import BrowseStep, FormField, Job
 from ...session.credentials import CredentialStore
 from ...session.profile import ProfileStore
+from ...session.site_profiles import SiteProfileStore
 from ..human import human_pause, humanize_motion
 from ..overlays import OverlayLibrary
 from .form_submit import _accept_cookies, _fill_field, _navigate, _verify_success
@@ -37,6 +38,7 @@ def run_browse(
     rng: random.Random,
     credentials: CredentialStore | None = None,
     library: OverlayLibrary | None = None,
+    site_profiles: SiteProfileStore | None = None,
 ) -> None:
     """browse job (B-37): navigate -> optional login (C2) -> cookie banner -> verified steps.
 
@@ -50,8 +52,9 @@ def run_browse(
         run_login(page, job.auth, credentials, rng, job.timeout_s)
     humanize_motion(page, rng)
     _accept_cookies(page, job, rng, library=library)
+    host = urlsplit(str(job.url)).hostname
     for index, step in enumerate(job.steps, start=1):
-        _run_step(page, step, job, store, rng, index)
+        _run_step(page, step, job, store, rng, index, host=host, site_profiles=site_profiles)
         human_pause(rng)
     humanize_motion(page, rng)
     if job.success_text or job.success_url_contains:
@@ -101,6 +104,9 @@ def _run_step(
     store: ProfileStore,
     rng: random.Random,
     index: int,
+    *,
+    host: str | None = None,
+    site_profiles: SiteProfileStore | None = None,
 ) -> None:
     logger.info("browse step %d/%d: %s", index, len(job.steps), step.action)
     if step.action == "goto":
@@ -123,6 +129,9 @@ def _run_step(
             store,
             rng,
             step.timeout_s or job.timeout_s,
+            job=job,
+            host=host,
+            site_profiles=site_profiles,
         )
     elif step.action == "wait_for_selector":
         _wait_visible(page, step, job)
