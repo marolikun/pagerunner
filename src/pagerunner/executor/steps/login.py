@@ -7,7 +7,7 @@ import time
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from ...errors import LoginFailed, SelectorNotFound
+from ...errors import LoginFailed, RunnerError, SelectorNotFound
 from ...models.job import AuthStep
 from ...session.credentials import CredentialStore
 from ..human import human_pause
@@ -26,7 +26,11 @@ def run_login(
     only the credential_ref is audit-logged (B-13).
     """
     logger.info("login step started", extra={"credential_ref": auth.credential_ref})
-    cred = credentials.get(auth.credential_ref)
+    ref = auth.credential_ref
+    if ref is None:
+        # B-49: resolve_auth_ref runs in run_job before this; None here is an internal error
+        raise RunnerError("internal error: auth block without credential_ref after B-49 resolution")
+    cred = credentials.get(ref)
     timeout_ms = min(timeout_s, _LOGIN_FIELD_WAIT_S) * 1000
     username_field = page.locator(auth.username_selector)
     password_field = page.locator(auth.password_selector)

@@ -74,6 +74,13 @@ abwärtskompatibel). Ein Job, dessen Host (oder ein `goto`-Step) nicht in der Li
 referenzierten Refs steht, wird mit Taxonomie `ref_host_not_allowed` abgelehnt, **bevor** ein
 Browser startet. Anzeige: `profile hosts` / `credentials hosts` (nur Namen, nie Werte).
 
+**Credential-Auto-Resolution nach Host (B-49):** Statt `auth.credential_ref` im Job kann eine
+Mappingdatei `site_credentials.json` pro Host den Ref vorgeben — der Runner löst bei
+fehlendem `credential_ref` über längsten Host-Suffix auf (dann `default`), expliziter Ref gewinnt.
+B-46-Host-Scope greift auf den aufgelösten Ref. CLI: `$PR sitecredential set 192.168.0.17 switch_17`
+bzw. `sitecredential set default <ref>`, `sitecredential list`, `sitecredential delete <host>`
+(Datei `0600`, nur Namen).
+
 Jobs only ever carry the **ref name** (`"value_ref": "name"`) — values never leave the Pi
 (not in chat, not in the job JSON, not in the cloud queue, not in git). If a `value_ref` is
 missing, the job aborts with `profile_value_missing` and no value is leaked. To add a value

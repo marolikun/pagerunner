@@ -159,3 +159,24 @@ def test_profile_set_allow_host_and_hosts_listing(
     assert main(["profile", "hosts"]) == 0
     out = capsys.readouterr().out
     assert "email_work" in out and "work.example" in out and "geheim-456" not in out
+
+
+# --- B-49: sitecredential CLI (names only, never values) ---
+
+
+def test_sitecredential_set_list_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    profile_dir = tmp_path / "profile"
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(profile_dir))
+    assert main(["sitecredential", "list"]) == 0
+    assert "(no site credential mappings" in capsys.readouterr().out
+    assert main(["sitecredential", "set", "192.168.0.17", "switch_17"]) == 0
+    assert main(["sitecredential", "set", "default", "fallback"]) == 0
+    assert main(["sitecredential", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "192.168.0.17 -> switch_17" in out and "default -> fallback" in out
+    assert main(["sitecredential", "delete", "default"]) == 0
+    capsys.readouterr()  # clear delete output
+    assert main(["sitecredential", "list"]) == 0
+    assert "default" not in capsys.readouterr().out

@@ -1,14 +1,22 @@
 {
   "$defs": {
     "AuthStep": {
-      "description": "Login step (autonomy stage C2). Credentials are referenced, never embedded.",
+      "description": "Login step (autonomy stage C2). Credentials are referenced, never embedded.\n\nB-49: `credential_ref` may be omitted \u2014 the runner then resolves it from the job\nURL's host via the `site_credentials.json` mapping (longest-suffix, then \"default\");\nan explicit ref always wins. B-46 host scoping applies to the resolved ref.",
       "properties": {
         "credential_ref": {
-          "maxLength": 128,
-          "minLength": 1,
-          "pattern": "^[A-Za-z0-9_-]+$",
-          "title": "Credential Ref",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Credential Ref"
         },
         "username_selector": {
           "maxLength": 512,
@@ -64,7 +72,6 @@
         }
       },
       "required": [
-        "credential_ref",
         "username_selector",
         "password_selector",
         "submit_selector"

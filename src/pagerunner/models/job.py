@@ -78,9 +78,16 @@ class BrowseStep(BaseModel):
 
 
 class AuthStep(BaseModel):
-    """Login step (autonomy stage C2). Credentials are referenced, never embedded."""
+    """Login step (autonomy stage C2). Credentials are referenced, never embedded.
 
-    credential_ref: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    B-49: `credential_ref` may be omitted — the runner then resolves it from the job
+    URL's host via the `site_credentials.json` mapping (longest-suffix, then "default");
+    an explicit ref always wins. B-46 host scoping applies to the resolved ref.
+    """
+
+    credential_ref: str | None = Field(
+        default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"
+    )
     username_selector: str = Field(min_length=1, max_length=512)
     password_selector: str = Field(min_length=1, max_length=512)
     submit_selector: str = Field(min_length=1, max_length=512)

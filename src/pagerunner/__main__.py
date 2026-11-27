@@ -23,6 +23,7 @@ from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
 from .session.credentials import CredentialStore
 from .session.profile import ProfileStore
+from .session.site_credentials import SiteCredentialStore
 from .session.site_profiles import SiteProfileStore
 from .session.state import ProcessedJobs
 
@@ -100,6 +101,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp_del.add_argument("host")
     sp_del.add_argument("logical")
     sp_actions.add_parser("list", help="list site profiles and mappings (names only)")
+    sc = sub.add_parser(
+        "sitecredential",
+        help="manage host -> credential_ref mappings (B-49): a job may omit "
+        "auth.credential_ref and the runner resolves it from the job URL's host. "
+        "Names only \u2014 values stay in the encrypted credential store",
+    )
+    sc_actions = sc.add_subparsers(dest="action", required=True)
+    sc_set = sc_actions.add_parser("set", help="map a host (or 'default') to a credential_ref")
+    sc_set.add_argument("host", help='host, e.g. "192.168.0.17", "fritz.box", or "default"')
+    sc_set.add_argument("ref", help="credential_ref in the encrypted store, e.g. 'switch_17'")
+    sc_del = sc_actions.add_parser("delete", help="remove a host mapping")
+    sc_del.add_argument("host")
+    sc_actions.add_parser("list", help="list host -> credential_ref mappings (names only)")
     return parser
 
 
@@ -181,6 +195,29 @@ def _handle_siteprofile(args: argparse.Namespace, settings: Settings) -> int:
     return 2
 
 
+def _handle_sitecredential(args: argparse.Namespace, settings: Settings) -> int:
+    store = SiteCredentialStore(settings.profile_dir)
+    if args.action == "list":
+        mapping = store.load()
+        if not mapping:
+            print("(no site credential mappings defined)")
+            return 0
+        for host in sorted(mapping):
+            print(f"{host} -> {mapping[host]}")
+        return 0
+    if args.action == "set":
+        store.set_mapping(args.host, args.ref)
+        print(f"mapped {args.host} -> {args.ref} (names only)")
+        return 0
+    if args.action == "delete":
+        if store.delete_mapping(args.host):
+            print(f"deleted mapping {args.host}")
+            return 0
+        print(f"no mapping for host {args.host}", file=sys.stderr)
+        return 1
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging()
@@ -191,6 +228,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_profile(args, settings)
     if args.command == "siteprofile":
         return _handle_siteprofile(args, settings)
+    if args.command == "sitecredential":
+        return _handle_sitecredential(args, settings)
     if args.job_file is not None:
         raw: Any = json.loads(args.job_file.read_text(encoding="utf-8"))
         result = _execute_once(raw, settings)
