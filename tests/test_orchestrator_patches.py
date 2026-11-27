@@ -159,4 +159,5 @@ def test_chunked_readback_patch_extends_result_route() -> None:
     assert "screenshot_parts" in text and "part_size" in text
     spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
     params = [p["name"] for p in spec["paths"]["/api/intake/results/{job_id}"]["get"]["parameters"]]
-    assert {"job_id", "screenshot", "part", "part_size"} <= set(params)
+    # B-39: the long-poll wait_s param must stay in the connector spec
+    assert {"job_id", "screenshot", "part", "part_size", "wait_s"} <= set(params)

@@ -103,9 +103,32 @@ ls -la /var/lib/pagerunner/artifacts/live-slack-0001.jpg
 # get_pagerunner_result(job_id="live-slack-0001", screenshot=false)
 ```
 
+## Polling-Regel für Agenten (B-39: Connector-Gateway-429 vermeiden)
+
+Das Vibe-Connector-Gateway limitiert Tool-Aufrufe: schnelle Polling-Schleifen auf
+`get_pagerunner_result`/`health` answered es mit **HTTP 429 „rate limit exceeded"**
+(beobachtet 2026-11-27: 60-s-Fenster, Reset im Fehler genannt; Auslöser waren Bursts von
+10–120 Calls/Runde, weil es in der Sandbox kein `sleep` gibt). Regeln für jeden Agenten,
+der den `PiPageRunner`-Connector benutzt:
+
+1. **Long-Poll statt Polling-Schleife:** `get_pagerunner_result(job_id, wait_s=10..25)` —
+   der Server hält eine Anfrage bis zu `wait_s` Sekunden offen (Cap serverseitig
+   `INTAKE_WAIT_S_MAX`, Default beim Auslassen `INTAKE_DEFAULT_WAIT_S`). Eine Anfrage
+   statt vieler 404-Roundtrips.
+2. **Nie Bursts:** keine engen Schleifen mit 10+ Calls pro Runde; nach jedem 404 ohne
+   `wait_s` mindestens einige Sekunden Abstand (Backoff mit Jitter: Wartezeit pro Versuch
+   verdoppeln, z. B. 2 s → 4 s → 8 s → …, gedeckelt, plus Zufalls-Jitter).
+3. **Bei 429 sofort stoppen:** nicht retryn; die im Fehler genannte Reset-Zeit abwarten
+   (entspricht `Retry-After`), dann erst weiter. Ein 429 ist temporär (eigenes Kontingent),
+   kein Datenverlust — Jobs laufen unabhängig weiter.
+4. **Sparsam mit Extras:** `screenshot=false` für reine Status-Abfragen; `health` nur
+   gelegentlich (z. B. vor dem Enqueue), nicht in Schleifen.
+
 ## Grenzen / nächste Schritte
 
 - Trigger-Latenz (Sekundenbereich) ist normal; der Pi pollt alle `PAGE_RUNNER_POLL_INTERVAL_S` (5 s).
 - Große Screenshots nie in Slack/Chat laden — Readback mit `screenshot=false` oder
   `part`/`part_size`, Bild nur per SFTP vom Pi holen.
 - Rate-Limiting/Quota pro Absender ist noch offen (Backlog).
+- B-39: Long-Poll serverseitig umgesetzt (`wait_s` am Readback, Orchestrator-PR); offen ist
+  noch die Live-Messung des Gateway-Request-Timeouts, um `INTAKE_WAIT_S_MAX` darunter zu halten.
