@@ -44,6 +44,9 @@ _WATCHDOG_GRACE_S = 30.0
 # (its screenshot is best-effort and always suppressed on failure).
 _SCREENSHOT_TIMEOUT_MS = 30_000
 _ERROR_SCREENSHOT_TIMEOUT_MS = 10_000
+# B-35: cap for the element wait when screenshot_selector is set, so the fallback to a
+# page screenshot happens quickly instead of burning the whole screenshot timeout.
+_ELEMENT_SCREENSHOT_WAIT_CAP_MS = 10_000
 
 
 class _Watchdog:
@@ -229,7 +232,7 @@ def _capture_screenshot(
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
     extension = "jpg" if job.image_format == "jpeg" else "png"
     path = settings.artifact_dir / f"{safe_id}.{extension}"
-    kwargs: dict[str, Any] = {"full_page": job.full_page}
+    kwargs: dict[str, Any] = {}
     if timeout_ms is not None:
         kwargs["timeout"] = timeout_ms  # B-42: bound the call, never hang on a modal page
     if job.image_format == "jpeg":
@@ -238,7 +241,26 @@ def _capture_screenshot(
     if mask_selectors:
         kwargs["mask"] = [page.locator(selector) for selector in mask_selectors]
         kwargs["mask_color"] = "#000000"
-    page.screenshot(path=str(path), **kwargs)
+    if job.screenshot_selector:
+        # B-35: element screenshot — first visible match (same resolution as B-41 steps),
+        # auto-scrolled into view by Playwright; full_page does not apply to element shots.
+        # The element wait is capped so a missing element falls back quickly.
+        locator = page.locator(job.screenshot_selector).filter(visible=True).first
+        element_kwargs = dict(kwargs)
+        if timeout_ms is not None:
+            element_kwargs["timeout"] = min(timeout_ms, _ELEMENT_SCREENSHOT_WAIT_CAP_MS)
+        try:
+            locator.screenshot(path=str(path), **element_kwargs)
+            return str(path)
+        except PlaywrightError as exc:
+            # best-effort evidence: an uncapturable element must not cost the job its
+            # screenshot — fall back to the normal page screenshot
+            logger.warning(
+                "screenshot_selector %r not capturable (%s); falling back to page screenshot",
+                job.screenshot_selector,
+                exc,
+            )
+    page.screenshot(path=str(path), full_page=job.full_page, **kwargs)
     return str(path)
 
 

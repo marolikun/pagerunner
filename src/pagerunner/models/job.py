@@ -118,6 +118,11 @@ class Job(BaseModel):
     full_page: bool = True
     image_format: Literal["png", "jpeg"] = "png"
     image_quality: int = Field(default=80, ge=1, le=100)
+    # B-35: clip the evidence screenshot to the first *visible* element matching this
+    # selector (auto-scrolled into view) instead of viewport/full page — e.g. only a
+    # confirmation area. `full_page` is ignored for element screenshots. Best-effort:
+    # if the element is not visible in time, the runner falls back to the page screenshot.
+    screenshot_selector: str | None = Field(default=None, min_length=1, max_length=512)
     # Browser viewport; smaller viewports produce much smaller screenshots.
     viewport_width: int = Field(default=1280, ge=320, le=3840)
     viewport_height: int = Field(default=800, ge=240, le=2160)

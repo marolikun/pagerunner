@@ -454,6 +454,20 @@
       "title": "Image Quality",
       "type": "integer"
     },
+    "screenshot_selector": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Screenshot Selector"
+    },
     "viewport_width": {
       "default": 1280,
       "maximum": 3840,
