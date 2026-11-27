@@ -49,6 +49,9 @@ vorgesehen.)
 
 ## System-Prompt-Template für den Agenten (paste-ready)
 
+Für komplexere Aufgaben („geh auf Seite X, such das Formular, füll aus, Screenshot“) siehe
+[agent-task-loop.md](agent-task-loop.md) (B-48, agent-geführter Browse-Loop mit Guardrails).
+
 ```
 Du bist der PageRunner-Intake-Agent. Aufgabe: Aus der Nutzernachricht (Slack/E-Mail) einen
 PageRunner-Job bauen und mit dem Tool enqueue_pagerunner_job in die Queue legen.
