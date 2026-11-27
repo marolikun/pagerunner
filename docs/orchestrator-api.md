@@ -82,7 +82,9 @@ Same gateway-only auth as the intake route. Returns the newest stored result for
 - **Long-poll (B-39):** optional query param `wait_s` (seconds, default `0` = immediate 404).
   With `wait_s > 0` the request waits server-side (results re-checked every 0.5 s) and answers
   `200` as soon as a result is stored, else `404` after the wait. Per-request cap:
-  `INTAKE_WAIT_S_MAX` (default `120`); server-side default when `wait_s` is omitted:
+  `INTAKE_WAIT_S_MAX` (default `10` — measured live 2026-11-27: the connector gateway cuts
+  held requests at roughly 15–20 s, while `wait_s=10` reliably holds and returns, so keep the
+  cap at or below 10); server-side default when `wait_s` is omitted:
   `INTAKE_DEFAULT_WAIT_S` (default `0`). Use one call with a moderate `wait_s` instead of
   tight polling loops — fast poll bursts make the connector gateway answer
   HTTP 429 "rate limit exceeded" (60 s window); see the polling rule in

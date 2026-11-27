@@ -124,7 +124,7 @@
        "default": 0,
        "title": "Wait S"
       },
-      "description": "Long-poll (B-39): seconds to wait server-side for a result before answering 404 (default 0 = immediate). Capped server-side at INTAKE_WAIT_S_MAX. Prefer one call with a moderate wait_s (e.g. 10-25) over tight polling loops - fast poll bursts make the connector gateway answer HTTP 429 rate limit exceeded (60 s window)."
+      "description": "Long-poll (B-39): seconds to wait server-side for a result before answering 404 (default 0 = immediate). Capped server-side at INTAKE_WAIT_S_MAX (default 10). Use a small wait_s (5-10) per call and re-issue after a 404/cut instead of tight polling loops - fast poll bursts make the connector gateway answer HTTP 429 rate limit exceeded (60 s window), and the gateway cuts held requests at roughly 15-20 s (measured 2026-11-27)."
      }
     ],
     "responses": {
@@ -151,7 +151,7 @@
       }
      }
     },
-    "description": "Read back the stored result for a job_id. 404 = no result stored yet (job still queued or running). Prefer wait_s (long-poll, e.g. 10-25) over polling in a tight loop: fast repeated calls make the connector gateway answer HTTP 429 rate limit exceeded (60 s window); on a 429 stop immediately and wait out the reset time. 200 JSON: job_id, status ('success'|'failed'|'stage_b_required'), final_url, error{taxonomy,message} on failure, screenshot (path on the Pi), and screenshot_base64 + screenshot_content_type when a screenshot exists and screenshot=true."
+    "description": "Read back the stored result for a job_id. 404 = no result stored yet (job still queued or running). Prefer wait_s (long-poll, small value 5-10, re-issue after 404) over polling in a tight loop: fast repeated calls make the connector gateway answer HTTP 429 rate limit exceeded (60 s window), and the gateway cuts requests held longer than ~15-20 s; on a 429 stop immediately and wait out the reset time. 200 JSON: job_id, status ('success'|'failed'|'stage_b_required'), final_url, error{taxonomy,message} on failure, screenshot (path on the Pi), and screenshot_base64 + screenshot_content_type when a screenshot exists and screenshot=true."
    }
   }
  },

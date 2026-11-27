@@ -111,10 +111,13 @@ Das Vibe-Connector-Gateway limitiert Tool-Aufrufe: schnelle Polling-Schleifen au
 10–120 Calls/Runde, weil es in der Sandbox kein `sleep` gibt). Regeln für jeden Agenten,
 der den `PiPageRunner`-Connector benutzt:
 
-1. **Long-Poll statt Polling-Schleife:** `get_pagerunner_result(job_id, wait_s=10..25)` —
+1. **Long-Poll statt Polling-Schleife:** `get_pagerunner_result(job_id, wait_s=5..10)` —
    der Server hält eine Anfrage bis zu `wait_s` Sekunden offen (Cap serverseitig
-   `INTAKE_WAIT_S_MAX`, Default beim Auslassen `INTAKE_DEFAULT_WAIT_S`). Eine Anfrage
-   statt vieler 404-Roundtrips.
+   `INTAKE_WAIT_S_MAX`, default `10`, Default beim Auslassen `INTAKE_DEFAULT_WAIT_S`).
+   Eine Anfrage statt vieler 404-Roundtrips. **Gemessen live 2026-11-27:** `wait_s=10`
+   hält zuverlässig und antwortet korrekt; längere Wartezeiten (≥ ~15–20 s) schneidet das
+   Gateway ab („did not answer") — deshalb `wait_s` klein halten und nach einem Cut/einem
+   404 einfach erneut mit `wait_s` anfragen.
 2. **Nie Bursts:** keine engen Schleifen mit 10+ Calls pro Runde; nach jedem 404 ohne
    `wait_s` mindestens einige Sekunden Abstand (Backoff mit Jitter: Wartezeit pro Versuch
    verdoppeln, z. B. 2 s → 4 s → 8 s → …, gedeckelt, plus Zufalls-Jitter).
@@ -130,5 +133,8 @@ der den `PiPageRunner`-Connector benutzt:
 - Große Screenshots nie in Slack/Chat laden — Readback mit `screenshot=false` oder
   `part`/`part_size`, Bild nur per SFTP vom Pi holen.
 - Rate-Limiting/Quota pro Absender ist noch offen (Backlog).
-- B-39: Long-Poll serverseitig umgesetzt (`wait_s` am Readback, Orchestrator-PR); offen ist
-  noch die Live-Messung des Gateway-Request-Timeouts, um `INTAKE_WAIT_S_MAX` darunter zu halten.
+- B-39: Long-Poll serverseitig umgesetzt und **live verifiziert 2026-11-27** (`wait_s` am
+  Readback, Orchestrator-PR #2 + Cap-PR #3): eine einzelne `wait_s`-Anfrage lieferte das
+  fertige Ergebnis in einem Call; Gateway-Request-Timeout live gemessen: `wait_s=10` hält
+  sicher, ≥ ~15–20 s wird vom Gateway abgeschnitten → Cap-Default `INTAKE_WAIT_S_MAX=10`,
+  Agenten nutzen `wait_s=5..10`.
