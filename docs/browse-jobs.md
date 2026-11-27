@@ -109,6 +109,11 @@ Router-Beispiel (Auszug):
 
 - Vor Schritt 1: Cookie-/Overlay-Banner auto-accept (Bibliothek aus B-32), wie heute.
 - Zwischen den Schritten menschenähnliches Timing (0,3–1,5 s + Scrollen), wie heute.
+- **Selektor-Auflösung robust (B-41):** Schritte lösen auf das erste *sichtbare* Match auf
+  (`filter(visible=True).first`) — Mehrfachtreffer (z. B. `text=Anmelden`) schlagen nicht
+  als strict-mode-Fehler fehl. `click`/`check` tragen einen expliziten Actionability-Timeout
+  (`step.timeout_s`); ein von einem Overlay verdecktes Element schlägt damit schnell mit
+  `page_structure_changed` fehl („not actionable") statt generisch zu hängen.
 - **Jeder Schritt wird verifiziert** (Selektor sichtbar, Text sichtbar, URL matcht,
   Feldinhalt nach `fill`); ohne Verifikation gilt der Schritt als fehlgeschlagen.
 - Ende des Jobs: immer Screenshot als Evidence (bestehendes Result-Schema:

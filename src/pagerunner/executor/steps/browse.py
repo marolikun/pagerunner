@@ -94,11 +94,14 @@ def _required(step: BrowseStep, field: str) -> str:
 
 
 def _wait_visible(page: Page, step: BrowseStep, job: Job) -> Locator:
-    locator = page.locator(_required(step, "selector"))
+    selector = _required(step, "selector")
+    # B-41: resolve to the first *visible* match — a strict-mode multi-match must not fail
+    # the step ("Anmelden" can match several nodes); zero visible matches -> SelectorNotFound
+    locator = page.locator(selector).filter(visible=True).first
     try:
         locator.wait_for(state="visible", timeout=_step_timeout_ms(step, job))
     except PlaywrightTimeoutError as exc:
-        raise SelectorNotFound(f"step {step.action}: selector not found: {step.selector}") from exc
+        raise SelectorNotFound(f"step {step.action}: selector not found: {selector}") from exc
     return locator
 
 
@@ -207,10 +210,23 @@ def _run_step(
     elif step.action == "goto":
         _goto(page, step, job)
     elif step.action == "click":
-        _wait_visible(page, step, job).click()
+        locator = _wait_visible(page, step, job)
+        try:
+            # B-41: explicit actionability timeout — an overlay-covered element fails fast
+            # with a clear taxonomy instead of hanging/generic error until the watchdog
+            locator.click(timeout=_step_timeout_ms(step, job))
+        except PlaywrightTimeoutError as exc:
+            raise PageStructureChanged(
+                f"step click: element not actionable (overlay/disabled?): {step.selector}"
+            ) from exc
     elif step.action == "check":
         locator = _wait_visible(page, step, job)
-        locator.check()
+        try:
+            locator.check(timeout=_step_timeout_ms(step, job))
+        except PlaywrightTimeoutError as exc:
+            raise PageStructureChanged(
+                f"step check: element not actionable (overlay/disabled?): {step.selector}"
+            ) from exc
         if not locator.is_checked():
             raise PageStructureChanged(f"check verification failed for selector {step.selector}")
     elif step.action == "fill":
