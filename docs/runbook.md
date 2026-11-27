@@ -204,6 +204,12 @@ werden automatisch weggeklickt. Die Selektor-Quellen sind, in Reihenfolge:
 Per Job kann ein expliziter `cookie_banner_selector` gesetzt werden — der gewinnt immer und
 wird nach erfolgreichem Click ebenfalls in die gelernte Datei übernommen.
 
+Site-spezifische Promo-Overlays (z. B. das Black-Friday-Widget auf welt.de, B-43) gehören als
+eine Zeile in `data/overlay_selectors.txt` (Abschnitt „Site-specific promo overlays“); allgemeine
+Modal-/Newsletter-Close-Buttons (B-43) in den Abschnitt „Generic promo / newsletter / modal close
+buttons“ — beides greift seitenübergreifend auf jedem Job. Nie gegen Bot-Walls/Captchas loopen:
+die melden wir sauber als `stage_b_required` (B-36).
+
 Web-Components (z. B. rp-online.de: `<custom-button id="consentAccept">` auf `/info/consent/`)
 werden automatisch mit abgedeckt: Der Host ist oft 0 Pixel groß, der echte Button liegt im
 Shadow Root. Deshalb wird jeder Selektor zusätzlich als Shadow-Piercing-Variante

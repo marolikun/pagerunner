@@ -195,3 +195,15 @@ def test_accept_cookies_uses_library_selectors(tmp_path: Path) -> None:
     used = page.frames[0].locator.call_args[0][0]
     assert "button:has-text('GanzNeu')" in used
     assert "Akzeptieren und weiter" in used  # builtins are always included
+
+
+def test_packaged_library_contains_b43_welt_promo_and_generic_modal_close() -> None:
+    # B-43: the packaged selector library ships the welt.de promo overlay dismissal plus
+    # generic modal/newsletter close patterns (site-agnostic, applied on every job)
+    path = packaged_library_path()
+    assert path is not None
+    selectors = read_selector_file(path)
+    assert "div.q-container-widgetBigOverlayWelt button:has-text('Nein, danke')" in selectors
+    assert any("q-container-widgetBigOverlayWelt" in s and "close" in s for s in selectors)
+    assert any("modal" in s and "close" in s for s in selectors)
+    assert any("role='dialog'" in s for s in selectors)

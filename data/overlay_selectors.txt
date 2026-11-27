@@ -83,3 +83,18 @@ a:has-text('Read for free')
 custom-button:has-text('Akzeptieren und weiter') .button
 custom-button:has-text('Weiter mit Werbung') .button
 [data-consent-button][title*='akzeptieren' i] .button
+
+# --- Site-specific promo overlays (B-43; WELT failure analysis 2026-11-27) ---
+# Black-Friday promo widget on welt.de — "Nein, danke" dismisses it; the close variants
+# cover icon-only buttons. The runner appends shadow-piercing variants automatically.
+div.q-container-widgetBigOverlayWelt button:has-text('Nein, danke')
+div.q-container-widgetBigOverlayWelt [class*='close' i]
+div.q-container-widgetBigOverlayWelt button[aria-label*='schließen' i]
+
+# --- Generic promo / newsletter / modal close buttons (any site, B-43) ---
+[class*='modal'] button[aria-label*='close' i]
+[class*='modal'] button[aria-label*='schließen' i]
+[class*='overlay'] button[aria-label*='close' i]
+[role='dialog'] button[aria-label*='close' i]
+[class*='newsletter'] button[aria-label*='close' i]
+button[aria-label='Close']
