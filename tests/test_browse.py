@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from pydantic import ValidationError
 
 from pagerunner.errors import JobRejected
@@ -234,25 +235,28 @@ def test_validate_browse_with_extract_step_ok() -> None:
 
 
 class _FakeExtractLocator:
-    def __init__(self, text: str, html: str) -> None:
+    def __init__(self, text: str, html: str, hang_html: bool = False) -> None:
         self._text, self._html = text, html
+        self._hang_html = hang_html
 
     def wait_for(self, **kwargs: Any) -> None:
         return None
 
-    def inner_text(self) -> str:
+    def inner_text(self, timeout: float | None = None) -> str:
         return self._text
 
-    def inner_html(self) -> str:
+    def inner_html(self, timeout: float | None = None) -> str:
+        if self._hang_html:
+            raise PlaywrightTimeoutError("Timeout 15000ms exceeded")
         return self._html
 
 
 class _FakeExtractPage:
-    def __init__(self, text: str, html: str) -> None:
+    def __init__(self, text: str, html: str, hang_html: bool = False) -> None:
         self._text, self._html = text, html
-        self._locator = _FakeExtractLocator(text, html)
+        self._locator = _FakeExtractLocator(text, html, hang_html=hang_html)
 
-    def inner_text(self, selector: str = "body") -> str:
+    def inner_text(self, selector: str = "body", timeout: float | None = None) -> str:
         return self._text
 
     def content(self) -> str:
@@ -334,6 +338,27 @@ def test_run_step_extract_html_whole_page_and_subtree(tmp_path: Path) -> None:
     )
     assert extracts2[0]["selector"] == "#main"
     assert extracts2[0]["preview"] == "some text"  # subtree locator used
+
+
+def test_run_step_extract_html_hang_fails_fast_with_taxonomy(tmp_path: Path) -> None:
+    # live-seen on signin.auth.welt.de (2026-11-27): inner_html on the form hung until the
+    # watchdog killed the browser — with the step timeout it must raise PageStructureChanged
+    from pagerunner.errors import PageStructureChanged
+    from pagerunner.executor.steps.browse import _run_step
+    from pagerunner.session.profile import ProfileStore
+
+    job = _extract_job(what="html", selector="form")
+    page = _FakeExtractPage("t", "h", hang_html=True)
+    with pytest.raises(PageStructureChanged, match="extract 'html' timed out"):
+        _run_step(
+            page,  # type: ignore[arg-type]
+            job.steps[0],
+            job,
+            ProfileStore(tmp_path / "profile"),
+            random.Random(1),
+            1,
+            extracts=[],
+        )
 
 
 def test_run_step_extract_without_sink_raises() -> None:

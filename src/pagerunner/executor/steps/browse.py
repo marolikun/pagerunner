@@ -134,12 +134,30 @@ def _extract(
     """
     what = step.what or "text"
     max_chars = step.max_chars or _EXTRACT_DEFAULT_MAX_CHARS
-    if step.selector:
-        locator = _wait_visible(page, step, job)
-        content = locator.inner_text() if what == "text" else locator.inner_html()
-    else:
-        # Page.inner_text needs a selector in Playwright's API — "body" = whole visible text
-        content = page.inner_text("body") if what == "text" else page.content()
+    # every DOM read gets the step timeout: a hanging read (e.g. inner_html on a form with
+    # embedded iframes, seen live on signin.auth.welt.de 2026-11-27) must fail fast with a
+    # clear taxonomy instead of hanging until the watchdog kills the browser (B-42)
+    timeout_ms = _step_timeout_ms(step, job)
+    try:
+        if step.selector:
+            locator = _wait_visible(page, step, job)
+            content = (
+                locator.inner_text(timeout=timeout_ms)
+                if what == "text"
+                else locator.inner_html(timeout=timeout_ms)
+            )
+        else:
+            # Page.inner_text needs a selector in Playwright's API — "body" = whole visible
+            # text; Page.content() has no timeout param, so whole-page html reads via the
+            # <html> element locator, which supports one
+            content = (
+                page.inner_text("body", timeout=timeout_ms)
+                if what == "text"
+                else page.locator("html").inner_html(timeout=timeout_ms)
+            )
+    except PlaywrightTimeoutError as exc:
+        where = f"selector {step.selector!r}" if step.selector else "whole page"
+        raise PageStructureChanged(f"extract {what!r} timed out on {where}") from exc
     full_chars = len(content)
     content = content[:max_chars]
     path: str | None = None

@@ -186,7 +186,12 @@ def _execute(
             raise RunnerTimeout(
                 "watchdog: hard-killed hanging browser (browser closed mid-call)"
             ) from exc
-        raise
+        # wrap so the failure gets a proper taxonomy and any B-40 extracts ride along in
+        # details instead of being lost with the raw Playwright error (B-42)
+        err = RunnerError(f"browser error: {exc}")
+        if extracts:
+            err.details["extracts"] = extracts
+        raise err from exc
     finally:
         watchdog.cancel()
         session.close()
