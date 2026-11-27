@@ -294,6 +294,11 @@ def test_run_step_extract_text_clamped_and_artifact_written(tmp_path: Path) -> N
     # header line + exactly the clamped content run (the header's "text" also contains an x)
     assert ("x" * 50) in Path(rec["path"]).read_text(encoding="utf-8")
     assert ("x" * 51) not in Path(rec["path"]).read_text(encoding="utf-8")
+    # page text/HTML can be sensitive (e.g. router config after C2 login) — owner-only
+    import os
+    import stat
+
+    assert stat.S_IMODE(os.stat(rec["path"]).st_mode) == 0o600
 
 
 def test_run_step_extract_html_whole_page_and_subtree(tmp_path: Path) -> None:
