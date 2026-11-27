@@ -113,6 +113,14 @@ def test_intake_type_alias_patch_normalizes_natural_language_types(tmp_path: Pat
     )
 
 
+def test_agent_task_loop_doc_has_guardrails() -> None:
+    # B-48 concept A: the task-loop doc must exist and carry the hard guardrails
+    doc = (REPO / "docs" / "agent-task-loop.md").read_text(encoding="utf-8")
+    for needle in ("wait_s", "stage_b_required", "value_ref", "B-48"):
+        assert needle in doc, needle
+    assert "NIEMALS submit" in doc or "nie einen Submit" in doc.lower()
+
+
 def test_backlog_refresh_statuses() -> None:
     # guard: key rows present; done-ness tracks the delivered PRs
     # (B-28 cloud queue, B-31..B-34 intake/values, B-37 browse #56, B-30 site profiles #58,
