@@ -79,7 +79,7 @@ Mappingdatei `site_credentials.json` pro Host den Ref vorgeben — der Runner l�
 fehlendem `credential_ref` über längsten Host-Suffix auf (dann `default`), expliziter Ref gewinnt.
 B-46-Host-Scope greift auf den aufgelösten Ref. CLI: `$PR sitecredential set 192.168.0.17 switch_17`
 bzw. `sitecredential set default <ref>`, `sitecredential list`, `sitecredential delete <host>`
-(Datei `0600`, nur Namen).
+(Datei `0600`, nur Namen). Hinweis: Bei iframe-/frameset-basierten UIs (z. B. DrayTek/SmartLite) liegt `success_text` oft in einem Frame und ist im Hauptframe nicht sichtbar — dann `success_url_contains` oder Verifikation per `extract`-Step nach dem Login nutzen.
 
 Jobs only ever carry the **ref name** (`"value_ref": "name"`) — values never leave the Pi
 (not in chat, not in the job JSON, not in the cloud queue, not in git). If a `value_ref` is
