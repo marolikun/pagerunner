@@ -89,7 +89,7 @@ def run_job(
             active_store = store if store is not None else ProfileStore(settings.profile_dir)
             active_store.ensure_private()
             active_rng = rng if rng is not None else random.Random()
-            final_url, screenshot = _execute(job, settings, active_store, active_rng)
+            final_url, screenshot, extracts = _execute(job, settings, active_store, active_rng)
             return Result(
                 job_id=job.job_id,
                 status="success",
@@ -97,6 +97,7 @@ def run_job(
                 final_url=final_url,
                 started_at=started_at,
                 finished_at=datetime.now(UTC),
+                details={"extracts": extracts} if extracts else None,
             )
         except RunnerError as exc:
             if exc.taxonomy not in _RETRYABLE_TAXONOMIES or attempt == _MAX_ATTEMPTS:
@@ -125,8 +126,9 @@ def _report_url(url: str | None) -> str | None:
 
 def _execute(
     job: Job, settings: Settings, store: ProfileStore, rng: random.Random
-) -> tuple[str | None, str | None]:
+) -> tuple[str | None, str | None, list[dict[str, Any]]]:
     credentials = CredentialStore(settings.credentials_store) if job.auth is not None else None
+    extracts: list[dict[str, Any]] = []
     try:
         session = BrowserSession.launch(
             settings,
@@ -151,6 +153,8 @@ def _execute(
                 credentials=credentials,
                 library=library,
                 site_profiles=site_profiles,
+                extracts=extracts,
+                artifact_dir=settings.artifact_dir,
             )
         else:
             run_form_submit(
@@ -163,8 +167,10 @@ def _execute(
                 site_profiles=site_profiles,
             )
         screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)
-        return _report_url(session.page.url), screenshot
+        return _report_url(session.page.url), screenshot, extracts
     except RunnerError as exc:
+        if extracts:
+            exc.details["extracts"] = extracts
         if watchdog.fired:
             exc = RunnerTimeout(
                 f"watchdog: hard-killed hanging browser after "

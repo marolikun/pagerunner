@@ -85,7 +85,8 @@
             "wait_for_text",
             "scroll",
             "screenshot",
-            "press"
+            "press",
+            "extract"
           ],
           "title": "Action",
           "type": "string"
@@ -173,6 +174,36 @@
           ],
           "default": null,
           "title": "Timeout S"
+        },
+        "what": {
+          "anyOf": [
+            {
+              "enum": [
+                "text",
+                "html"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "What"
+        },
+        "max_chars": {
+          "anyOf": [
+            {
+              "maximum": 200000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Chars"
         }
       },
       "required": [

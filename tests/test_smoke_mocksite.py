@@ -305,3 +305,32 @@ def test_form_submit_with_select_radio_date_fields(
     result = run_job(job, settings, store=store, rng=rng)
     assert result.status == "success", result.error
     assert result.screenshot is not None
+
+
+def test_browse_extract_step_returns_text_readback(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-browse-extract",
+        steps=[
+            {"action": "click", "selector": "#link-krefeld"},
+            {"action": "wait_for_selector", "selector": "#search"},
+            {"action": "extract", "what": "text", "max_chars": 4000},
+            {"action": "extract", "what": "html", "selector": "#search", "max_chars": 2000},
+        ],
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success", result.error
+    assert result.details is not None and "extracts" in result.details
+    extracts = result.details["extracts"]
+    assert len(extracts) == 2
+    assert extracts[0]["what"] == "text" and "Krefeld" in extracts[0]["preview"]
+    assert extracts[1]["what"] == "html" and extracts[1]["selector"] == "#search"
+    assert extracts[0]["path"] is not None and Path(extracts[0]["path"]).is_file()
