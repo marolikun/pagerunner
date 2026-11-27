@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import logging
 import random
+import re
+from pathlib import Path
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
@@ -29,6 +32,9 @@ logger = logging.getLogger("pagerunner")
 
 _STEP_WAIT_S = 15
 _SCROLL_DELTA = 400
+# B-40 extract step: read back page/subtree text or HTML without relying on screenshots.
+_EXTRACT_DEFAULT_MAX_CHARS = 20_000
+_EXTRACT_PREVIEW_CHARS = 1_500
 
 
 def run_browse(
@@ -39,11 +45,15 @@ def run_browse(
     credentials: CredentialStore | None = None,
     library: OverlayLibrary | None = None,
     site_profiles: SiteProfileStore | None = None,
+    extracts: list[dict[str, Any]] | None = None,
+    artifact_dir: Path | None = None,
 ) -> None:
     """browse job (B-37): navigate -> optional login (C2) -> cookie banner -> verified steps.
 
     The runner captures the evidence screenshot after this returns (success or failure),
-    so an explicit "screenshot" step is an accepted no-op marker.
+    so an explicit "screenshot" step is an accepted no-op marker. B-40 "extract" steps
+    append read-back records to ``extracts`` (full clamped text goes to the artifact file
+    under ``artifact_dir`` when given).
     """
     _navigate(page, job)
     if job.auth is not None:
@@ -54,7 +64,18 @@ def run_browse(
     _accept_cookies(page, job, rng, library=library)
     host = urlsplit(str(job.url)).hostname
     for index, step in enumerate(job.steps, start=1):
-        _run_step(page, step, job, store, rng, index, host=host, site_profiles=site_profiles)
+        _run_step(
+            page,
+            step,
+            job,
+            store,
+            rng,
+            index,
+            host=host,
+            site_profiles=site_profiles,
+            extracts=extracts,
+            artifact_dir=artifact_dir,
+        )
         human_pause(rng)
     humanize_motion(page, rng)
     if job.success_text or job.success_url_contains:
@@ -97,6 +118,53 @@ def _goto(page: Page, step: BrowseStep, job: Job) -> None:
         raise NetworkFailure(f"HTTP {response.status} on goto {url}")
 
 
+def _extract(
+    page: Page,
+    step: BrowseStep,
+    job: Job,
+    index: int,
+    extracts: list[dict[str, Any]],
+    artifact_dir: Path | None,
+) -> None:
+    """B-40: read back page (or subtree, when step.selector is set) text/HTML.
+
+    The full clamped content is appended to ``<artifact_dir>/<job_id>.extract.txt`` on the
+    Pi (SFTP-able, like screenshots); the result record carries only a short preview, so
+    the cloud queue/chat stay small.
+    """
+    what = step.what or "text"
+    max_chars = step.max_chars or _EXTRACT_DEFAULT_MAX_CHARS
+    if step.selector:
+        locator = _wait_visible(page, step, job)
+        content = locator.inner_text() if what == "text" else locator.inner_html()
+    else:
+        # Page.inner_text needs a selector in Playwright's API — "body" = whole visible text
+        content = page.inner_text("body") if what == "text" else page.content()
+    full_chars = len(content)
+    content = content[:max_chars]
+    path: str | None = None
+    if artifact_dir is not None:
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
+        file_path = artifact_dir / f"{safe_id}.extract.txt"
+        with file_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"--- step {index} what={what} chars={len(content)}/{full_chars} ---\n")
+            fh.write(content + "\n")
+        path = str(file_path)
+    extracts.append(
+        {
+            "step": index,
+            "what": what,
+            "selector": step.selector,
+            "chars": len(content),
+            "full_chars": full_chars,
+            "truncated": full_chars > len(content),
+            "path": path,
+            "preview": content[:_EXTRACT_PREVIEW_CHARS],
+        }
+    )
+
+
 def _run_step(
     page: Page,
     step: BrowseStep,
@@ -107,9 +175,15 @@ def _run_step(
     *,
     host: str | None = None,
     site_profiles: SiteProfileStore | None = None,
+    extracts: list[dict[str, Any]] | None = None,
+    artifact_dir: Path | None = None,
 ) -> None:
     logger.info("browse step %d/%d: %s", index, len(job.steps), step.action)
-    if step.action == "goto":
+    if step.action == "extract":
+        if extracts is None:
+            raise RunnerError("internal error: extract step without extracts sink")
+        _extract(page, step, job, index, extracts, artifact_dir)
+    elif step.action == "goto":
         _goto(page, step, job)
     elif step.action == "click":
         _wait_visible(page, step, job).click()

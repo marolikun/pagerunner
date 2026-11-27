@@ -92,7 +92,11 @@ runs after navigate → optional `auth` login (C2) → cookie-banner accept; eve
 verified (`fill` re-reads the input, `check` re-reads the checkbox, `wait_for_*` wait for
 visibility/text). `goto` step URLs get the same policy as the job URL (C1 rejection, plain
 HTTP only for loopback/private hosts). The runner always captures a screenshot (success and
-failure), so a `screenshot` step is an accepted no-op marker. Full requirement:
+failure), so a `screenshot` step is an accepted no-op marker. B-40: an `extract` step
+(`what: "text"|"html"`, optional `selector` subtree, `max_chars` clamp) reads back page text
+or HTML without relying on screenshots — full clamped text goes to
+`artifacts/<job_id>.extract.txt` on the Pi, the result carries `details.extracts[]`
+(step/what/chars/truncated/path + short `preview`). Full requirement:
 [browse-jobs.md](browse-jobs.md); example: `examples/job_mock_browse.json`.
 
 Step actions: `goto` (url), `click` (selector), `fill` (selector + `value_ref`), `check`

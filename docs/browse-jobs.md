@@ -57,7 +57,24 @@ Neuer Typ `browse` (Intake-Aliase: `navigate`, `navigation`), Envelope wie heute
 ```
 
 Step-Aktionen: `goto` (url), `click`, `fill` (selector + `value_ref`), `check`,
-`wait_for_selector`, `wait_for_text`, `scroll`, `screenshot`, `press` (key).
+`wait_for_selector`, `wait_for_text`, `scroll`, `screenshot`, `press` (key),
+`extract` (B-40: DOM/Text-Readback, s. u.).
+
+### Step `extract` (B-40) — Seite lesen ohne Screenshot
+
+```json
+{"action": "extract", "what": "text", "max_chars": 20000, "selector": "#main"}
+```
+
+- `what`: `"text"` (sichtbarer Text, `inner_text`) oder `"html"` (`content`/`inner_html`); Pflichtfeld.
+- `selector` optional: ohne = ganze Seite, mit = nur dieser Subtree. Darf **kein `value_ref`** tragen (Read-only).
+- `max_chars` (1–200000, default 20000): clamped den Inhalt.
+- Ablage: voller (geclampter) Inhalt landet als `artifacts/<job_id>.extract.txt` auf dem Pi
+  (per SFTP holbar, wie Screenshots); das Result enthält pro Step nur
+  `details.extracts[]` mit `step`, `what`, `selector`, `chars`, `full_chars`, `truncated`,
+  `path` und einer `preview` (max 1500 Zeichen) — Queue/Chat bleiben klein.
+- Nutzen: vage Anweisungen („such das Registrierungsformular“) — der Agent liest Seiten-Text
+  statt nur Screenshots und kann Selektoren (`css=`/`label=`/`text=`/`role=`) gezielt wählen.
 Optionaler `auth`-Block exakt wie heute bei Login-Jobs (B-10): `credential_ref`,
 `username_selector`, `password_selector`, `submit_selector`, `success_text` /
 `success_url_contains`, `mask_selectors` — nur bei C2-Opt-in, sonst `job_rejected`.
@@ -95,8 +112,8 @@ Router-Beispiel (Auszug):
 - **Jeder Schritt wird verifiziert** (Selektor sichtbar, Text sichtbar, URL matcht,
   Feldinhalt nach `fill`); ohne Verifikation gilt der Schritt als fehlgeschlagen.
 - Ende des Jobs: immer Screenshot als Evidence (bestehendes Result-Schema:
-  `status`, `final_url`, `screenshot` — keine Result-Contract-Änderung nötig;
-  `screenshot_selector` bleibt B-35).
+  `status`, `final_url`, `screenshot` — erweitert um optionales `details`
+  für `extract`-Readbacks (B-40); `screenshot_selector` bleibt B-35).
 - Fehler-Taxonomie wie gehabt: `selector_not_found` / `page_structure_changed` → Abbruch
   + Screenshot; `bot_detection` / unlösbares Captcha → `stage_b_required`; `timeout` →
   1 konfigurierter Retry, dann melden; `network_error` → Retry mit Backoff.

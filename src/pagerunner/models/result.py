@@ -22,6 +22,10 @@ class Result(BaseModel):
     final_url: str | None = None
     started_at: datetime
     finished_at: datetime
+    # B-40: read-back payload of browse "extract" steps (what/chars/path/preview per step);
+    # full clamped text lives in the artifact file on the Pi, never in the cloud queue beyond
+    # the preview. None when the job had no extract step.
+    details: dict[str, Any] | None = None
 
     @property
     def duration_s(self) -> float:

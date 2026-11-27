@@ -8,6 +8,8 @@
     {"action": "click", "selector": "#search-submit"},
     {"action": "wait_for_selector", "selector": "#headline"},
     {"action": "wait_for_text", "text": "Krefeld"},
+    {"action": "extract", "what": "text", "max_chars": 4000},
+    {"action": "extract", "what": "html", "selector": "#article-body", "max_chars": 2000},
     {"action": "screenshot"}
   ],
   "success_text": "Artikel",

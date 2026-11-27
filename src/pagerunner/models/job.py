@@ -42,6 +42,7 @@ class BrowseStep(BaseModel):
         "scroll",
         "screenshot",
         "press",
+        "extract",
     ]
     selector: str | None = Field(default=None, min_length=1, max_length=512)
     value_ref: str | None = Field(default=None, min_length=1, max_length=128)
@@ -49,6 +50,10 @@ class BrowseStep(BaseModel):
     text: str | None = Field(default=None, min_length=1, max_length=512)
     key: str | None = Field(default=None, min_length=1, max_length=32)
     timeout_s: int | None = Field(default=None, ge=1, le=3600)
+    # B-40 extract step: what to read back ("text" = inner_text, "html" = content/inner_html);
+    # with selector set, only that subtree is read. Never carries values (no value_ref).
+    what: Literal["text", "html"] | None = None
+    max_chars: int | None = Field(default=None, ge=1, le=200_000)
 
     @model_validator(mode="after")
     def require_step_fields(self) -> Self:
@@ -62,10 +67,13 @@ class BrowseStep(BaseModel):
             "press": ("key",),
             "scroll": (),
             "screenshot": (),
+            "extract": ("what",),
         }[self.action]
         for field in required:
             if getattr(self, field) is None:
                 raise ValueError(f"step action {self.action!r} requires {field!r}")
+        if self.action == "extract" and self.value_ref is not None:
+            raise ValueError("extract takes no value_ref (read-only step, carries no values)")
         return self
 
 

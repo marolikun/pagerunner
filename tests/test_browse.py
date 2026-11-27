@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import random
 from pathlib import Path
 from typing import Any
 
@@ -199,3 +200,149 @@ def test_browse_auth_host_allowlist() -> None:
     job = validate_job(_auth_browse(), allow_login=True, allowed_hosts=["192.168.1.1"])
     assert job.type == "browse"
     assert job.auth is not None
+
+
+# --- B-40 extract step (DOM/text readback without screenshots) ---
+
+
+def test_extract_step_requires_what() -> None:
+    with pytest.raises(ValidationError, match="what"):
+        BrowseStep.model_validate({"action": "extract"})
+
+
+def test_extract_step_rejects_value_ref() -> None:
+    with pytest.raises(ValidationError, match="no value_ref"):
+        BrowseStep.model_validate({"action": "extract", "what": "text", "value_ref": "name"})
+
+
+@pytest.mark.parametrize("max_chars", [0, 200_001])
+def test_extract_step_max_chars_bounds(max_chars: int) -> None:
+    with pytest.raises(ValidationError):
+        BrowseStep.model_validate({"action": "extract", "what": "html", "max_chars": max_chars})
+
+
+def test_extract_step_valid_with_optional_selector() -> None:
+    step = BrowseStep.model_validate(
+        {"action": "extract", "what": "text", "max_chars": 500, "selector": "#main"}
+    )
+    assert step.what == "text" and step.max_chars == 500 and step.selector == "#main"
+
+
+def test_validate_browse_with_extract_step_ok() -> None:
+    job = validate_job(_browse_job(steps=[{"action": "extract", "what": "text"}]))
+    assert job.steps[0].action == "extract"
+
+
+class _FakeExtractLocator:
+    def __init__(self, text: str, html: str) -> None:
+        self._text, self._html = text, html
+
+    def wait_for(self, **kwargs: Any) -> None:
+        return None
+
+    def inner_text(self) -> str:
+        return self._text
+
+    def inner_html(self) -> str:
+        return self._html
+
+
+class _FakeExtractPage:
+    def __init__(self, text: str, html: str) -> None:
+        self._text, self._html = text, html
+        self._locator = _FakeExtractLocator(text, html)
+
+    def inner_text(self, selector: str = "body") -> str:
+        return self._text
+
+    def content(self) -> str:
+        return self._html
+
+    def locator(self, selector: str) -> _FakeExtractLocator:
+        return self._locator
+
+
+def _extract_job(**step_overrides: Any) -> Job:
+    step: dict[str, Any] = {"action": "extract", "what": "text"}
+    step.update(step_overrides)
+    return Job.model_validate(_browse_job(steps=[step]))
+
+
+def test_run_step_extract_text_clamped_and_artifact_written(tmp_path: Path) -> None:
+    from pagerunner.executor.steps.browse import _run_step
+    from pagerunner.session.profile import ProfileStore
+
+    job = _extract_job(max_chars=50)
+    page = _FakeExtractPage("x" * 500, "<html></html>")
+    extracts: list[dict[str, Any]] = []
+    _run_step(
+        page,  # type: ignore[arg-type]
+        job.steps[0],
+        job,
+        ProfileStore(tmp_path / "profile"),
+        random.Random(1),
+        1,
+        extracts=extracts,
+        artifact_dir=tmp_path / "artifacts",
+    )
+    assert len(extracts) == 1
+    rec = extracts[0]
+    assert rec["what"] == "text" and rec["step"] == 1
+    assert rec["chars"] == 50 and rec["full_chars"] == 500 and rec["truncated"] is True
+    assert len(rec["preview"]) == 50  # preview clamped to content, below preview cap
+    assert rec["path"] is not None and Path(rec["path"]).is_file()
+    # header line + exactly the clamped content run (the header's "text" also contains an x)
+    assert ("x" * 50) in Path(rec["path"]).read_text(encoding="utf-8")
+    assert ("x" * 51) not in Path(rec["path"]).read_text(encoding="utf-8")
+
+
+def test_run_step_extract_html_whole_page_and_subtree(tmp_path: Path) -> None:
+    from pagerunner.executor.steps.browse import _run_step
+    from pagerunner.session.profile import ProfileStore
+
+    job = _extract_job(what="html")
+    page = _FakeExtractPage("some text", "<html><body>hi</body></html>")
+    extracts: list[dict[str, Any]] = []
+    _run_step(
+        page,  # type: ignore[arg-type]
+        job.steps[0],
+        job,
+        ProfileStore(tmp_path / "profile"),
+        random.Random(1),
+        1,
+        extracts=extracts,
+    )
+    assert extracts[0]["what"] == "html"
+    assert extracts[0]["preview"] == "<html><body>hi</body></html>"
+    assert extracts[0]["path"] is None  # no artifact_dir -> no file, inline only
+
+    job_sel = _extract_job(what="text", selector="#main")
+    extracts2: list[dict[str, Any]] = []
+    _run_step(
+        page,  # type: ignore[arg-type]
+        job_sel.steps[0],
+        job_sel,
+        ProfileStore(tmp_path / "profile"),
+        random.Random(1),
+        1,
+        extracts=extracts2,
+    )
+    assert extracts2[0]["selector"] == "#main"
+    assert extracts2[0]["preview"] == "some text"  # subtree locator used
+
+
+def test_run_step_extract_without_sink_raises() -> None:
+    from pagerunner.executor.steps.browse import _run_step
+    from pagerunner.session.profile import ProfileStore
+
+    job = _extract_job()
+    page = _FakeExtractPage("t", "h")
+    with pytest.raises(Exception, match="extracts sink"):
+        _run_step(
+            page,  # type: ignore[arg-type]
+            job.steps[0],
+            job,
+            ProfileStore(Path("/tmp/whatever-profile")),
+            random.Random(1),
+            1,
+        )
