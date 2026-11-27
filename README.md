@@ -197,6 +197,7 @@ sudo systemctl restart pagerunner
 - [docs/usage-pi.md](docs/usage-pi.md) — day-2 usage on the Pi: SSH access, GUI on demand, iPad remote desktop (Jump Desktop + loopback-only wayvnc), desktop launchers, profile values, updates (sanitized — no personal data)
 - [docs/orchestrator-api.md](docs/orchestrator-api.md) — the two-endpoint contract with the Mistral cloud (`/jobs/next`, `/results`) + JSON schemas in `docs/contracts/`; reference mock: `tools/mock_orchestrator.py`, local bridge queue: `tools/local_orchestrator.py`
 - [docs/cloud-orchestrator.md](docs/cloud-orchestrator.md) — build plan for the Mistral-side cloud queue (B-28)
+- [docs/azure-vs-pagerunner.md](docs/azure-vs-pagerunner.md) — delta/gap analysis: Azure Playwright Workspaces/BAT vs. PageRunner on the Pi (B-38)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules
 - [SECURITY.md](SECURITY.md) — security policy and how to report vulnerabilities
 - [examples/](examples/) — example jobs, env template, synthetic profile store
