@@ -238,9 +238,27 @@ class _FakeExtractLocator:
     def __init__(self, text: str, html: str, hang_html: bool = False) -> None:
         self._text, self._html = text, html
         self._hang_html = hang_html
+        self.click_hangs = False
+        self.filtered_with: dict[str, Any] | None = None
+        self.first_used = False
+        self.clicked = False
+
+    def filter(self, **kwargs: Any) -> _FakeExtractLocator:
+        self.filtered_with = kwargs
+        return self
+
+    @property
+    def first(self) -> _FakeExtractLocator:
+        self.first_used = True
+        return self
 
     def wait_for(self, **kwargs: Any) -> None:
         return None
+
+    def click(self, timeout: float | None = None) -> None:
+        if self.click_hangs:
+            raise PlaywrightTimeoutError("Timeout 12000ms exceeded")
+        self.clicked = True
 
     def inner_text(self, timeout: float | None = None) -> str:
         return self._text
@@ -376,3 +394,64 @@ def test_run_step_extract_without_sink_raises() -> None:
             random.Random(1),
             1,
         )
+
+
+def test_wait_visible_resolves_first_visible_match(tmp_path: Path) -> None:
+    # B-41: strict-mode multi-match must not fail — _wait_visible uses filter(visible=True).first
+    from pagerunner.executor.steps.browse import _wait_visible
+
+    job = _extract_job()
+    step = BrowseStep.model_validate({"action": "click", "selector": "text=Anmelden"})
+    page = _FakeExtractPage("t", "h")
+    loc = _wait_visible(page, step, job)  # type: ignore[arg-type]
+    assert page._locator.filtered_with == {"visible": True}
+    assert page._locator.first_used is True
+    assert loc is not None
+
+
+def test_click_actionability_timeout_maps_to_page_structure_changed(tmp_path: Path) -> None:
+    # B-41: an overlay-covered element must fail fast with a clear taxonomy, not hang
+    from pagerunner.errors import PageStructureChanged
+    from pagerunner.executor.steps.browse import _run_step
+    from pagerunner.session.profile import ProfileStore
+
+    job = Job.model_validate(_browse_job(steps=[{"action": "click", "selector": "#covered"}]))
+    page = _FakeExtractPage("t", "h")
+    page._locator.click_hangs = True
+    with pytest.raises(PageStructureChanged, match="not actionable"):
+        _run_step(
+            page,  # type: ignore[arg-type]
+            job.steps[0],
+            job,
+            ProfileStore(tmp_path / "profile"),
+            random.Random(1),
+            1,
+        )
+
+
+def test_click_ok_uses_step_timeout(tmp_path: Path) -> None:
+    from pagerunner.executor.steps.browse import _run_step
+    from pagerunner.session.profile import ProfileStore
+
+    job = Job.model_validate(
+        _browse_job(steps=[{"action": "click", "selector": "#ok", "timeout_s": 7}])
+    )
+    page = _FakeExtractPage("t", "h")
+    seen: dict[str, Any] = {}
+    orig_click = page._locator.click
+
+    def rec_click(timeout: float | None = None) -> None:
+        seen["timeout"] = timeout
+        orig_click(timeout=timeout)
+
+    page._locator.click = rec_click  # type: ignore[method-assign]
+    _run_step(
+        page,  # type: ignore[arg-type]
+        job.steps[0],
+        job,
+        ProfileStore(tmp_path / "profile"),
+        random.Random(1),
+        1,
+    )
+    assert page._locator.clicked is True
+    assert seen["timeout"] == 7000  # step timeout_s forwarded as click actionability timeout
