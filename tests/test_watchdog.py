@@ -137,7 +137,7 @@ def _job(**overrides: Any) -> dict[str, Any]:
     return raw
 
 
-def _install_stub_session(monkeypatch: pytest.MonkeyPatch, session: _StubSession) -> None:
+def _install_stub_session(monkeypatch: pytest.MonkeyPatch, session: Any) -> None:
     monkeypatch.setattr(
         BrowserSession, "launch", classmethod(lambda cls, settings, viewport=None: session)
     )
@@ -182,7 +182,9 @@ def test_no_watchdog_fire_on_normal_run(
 
     monkeypatch.setattr(runner_module, "run_form_submit", ok)
 
-    def fake_screenshot(page: Any, settings: Settings, job: Any, mask: Any) -> str:
+    def fake_screenshot(
+        page: Any, settings: Settings, job: Any, mask: Any, timeout_ms: float | None = None
+    ) -> str:
         path = settings.artifact_dir / "wd-1.png"
         settings.artifact_dir.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"png")
@@ -193,3 +195,105 @@ def test_no_watchdog_fire_on_normal_run(
     assert result.status == "success"
     assert session.killed == 0
     assert session.closed is True
+
+
+# --- B-42: error path must fail fast (bounded screenshot), keep details on watchdog remap ---
+
+
+def test_capture_screenshot_passes_timeout_to_playwright(
+    settings: Settings, tmp_path: Path
+) -> None:
+    from pagerunner.errors import JobRejected  # noqa: F401  (keep imports local-free)
+    from pagerunner.models.job import Job
+    from pagerunner.runner import _capture_screenshot
+
+    recorded: dict[str, Any] = {}
+
+    class _RecPage:
+        def locator(self, selector: str) -> Any:
+            raise AssertionError("no mask expected")
+
+        def screenshot(self, **kwargs: Any) -> None:
+            recorded.update(kwargs)
+            Path(kwargs["path"]).write_bytes(b"img")
+
+    job = Job.model_validate(_job())
+    path = _capture_screenshot(_RecPage(), settings, job, timeout_ms=1234)  # type: ignore[arg-type]
+    assert recorded["timeout"] == 1234
+    assert Path(path).is_file()
+    # without timeout_ms no timeout kwarg is sent (success path default unchanged semantics)
+    recorded.clear()
+    _capture_screenshot(_RecPage(), settings, job)  # type: ignore[arg-type]
+    assert "timeout" not in recorded
+
+
+def test_error_path_screenshot_is_bounded_and_suppressed(
+    settings: Settings,
+    store: ProfileStore,
+    rng: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pagerunner.errors import SelectorNotFound
+
+    shot_calls: list[dict[str, Any]] = []
+
+    class _HangPage:
+        url = "https://example.com/form"
+
+        def screenshot(self, **kwargs: Any) -> None:
+            shot_calls.append(kwargs)
+            raise PlaywrightError("Target closed")  # wedged browser: screenshot never returns
+
+    class _HangSession:
+        def __init__(self) -> None:
+            self.page = _HangPage()
+
+        def kill(self) -> int:
+            return 0
+
+        def close(self) -> None:
+            return None
+
+    _install_stub_session(monkeypatch, _HangSession())
+
+    def failing(*args: Any, **kwargs: Any) -> None:
+        raise SelectorNotFound("step click: selector not found: #nope")
+
+    monkeypatch.setattr(runner_module, "run_form_submit", failing)
+    start = time.monotonic()
+    result = run_job(_job(timeout_s=10), settings, store=store, rng=rng)
+    elapsed = time.monotonic() - start
+    # fail-fast: the original taxonomy stays primary, no watchdog detour
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "selector_not_found"
+    assert elapsed < 5  # would be timeout_s+grace (~40s) if the error screenshot hung
+    # the error-path screenshot was attempted with the bounded timeout and then suppressed
+    assert shot_calls and shot_calls[0]["timeout"] == runner_module._ERROR_SCREENSHOT_TIMEOUT_MS
+
+
+def test_watchdog_remap_keeps_details_and_original_taxonomy(
+    settings: Settings,
+    store: ProfileStore,
+    rng: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pagerunner.errors import SelectorNotFound
+
+    session = _StubSession()
+    _install_stub_session(monkeypatch, session)
+    monkeypatch.setattr(runner_module, "_WATCHDOG_GRACE_S", -9.9)  # fire almost immediately
+
+    def wedged(*args: Any, **kwargs: Any) -> None:
+        time.sleep(0.5)  # watchdog fires during this
+        raise SelectorNotFound("step 3: nope", details={"extracts": [{"step": 3, "what": "text"}]})
+
+    monkeypatch.setattr(runner_module, "run_form_submit", wedged)
+    result = run_job(_job(), settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "timeout"  # watchdog kill -> timeout (retry semantics kept)
+    assert "watchdog" in result.error.message
+    # B-42: evidence must survive the remap
+    assert result.error.details.get("original_taxonomy") == "selector_not_found"
+    assert result.error.details.get("extracts") == [{"step": 3, "what": "text"}]

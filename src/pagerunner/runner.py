@@ -39,6 +39,11 @@ logger = logging.getLogger("pagerunner")
 # process can hang a call forever. After job.timeout_s + grace, SIGKILL the browser
 # children; the in-flight call then fails and is reported as taxonomy `timeout`.
 _WATCHDOG_GRACE_S = 30.0
+# B-42: evidence screenshots are bounded so a wedged/modal page cannot hang the error path
+# until the watchdog fires — success path gets a generous cap, the error path a short one
+# (its screenshot is best-effort and always suppressed on failure).
+_SCREENSHOT_TIMEOUT_MS = 30_000
+_ERROR_SCREENSHOT_TIMEOUT_MS = 10_000
 
 
 class _Watchdog:
@@ -166,29 +171,45 @@ def _execute(
                 library=library,
                 site_profiles=site_profiles,
             )
-        screenshot = _capture_screenshot(session.page, settings, job, mask_selectors)
+        screenshot = _capture_screenshot(
+            session.page, settings, job, mask_selectors, timeout_ms=_SCREENSHOT_TIMEOUT_MS
+        )
         return _report_url(session.page.url), screenshot, extracts
     except RunnerError as exc:
         if extracts:
             exc.details["extracts"] = extracts
-        if watchdog.fired:
-            exc = RunnerTimeout(
+        # B-42 bugfix: threading.Event is always truthy as an object — must use is_set(),
+        # otherwise EVERY error was remapped to `timeout` (and spuriously retried) even
+        # when the watchdog never fired
+        if watchdog.fired.is_set():
+            remapped = RunnerTimeout(
                 f"watchdog: hard-killed hanging browser after "
                 f"{job.timeout_s + _WATCHDOG_GRACE_S:.0f}s (was {exc.taxonomy}: {exc.message})"
             )
+            # B-42: keep the original details (incl. B-40 extracts) and record the real
+            # cause as original_taxonomy — the remap must not lose evidence
+            remapped.details = dict(exc.details)
+            remapped.details["original_taxonomy"] = exc.taxonomy
+            exc = remapped
         with contextlib.suppress(Exception):
+            # B-42: bounded — a modal/consent page must not hang the error path until the
+            # watchdog; the screenshot here is best-effort
             exc.details["screenshot"] = _capture_screenshot(
-                session.page, settings, job, mask_selectors
+                session.page,
+                settings,
+                job,
+                mask_selectors,
+                timeout_ms=_ERROR_SCREENSHOT_TIMEOUT_MS,
             )
         raise exc
     except PlaywrightError as exc:
-        if watchdog.fired:
-            raise RunnerTimeout(
-                "watchdog: hard-killed hanging browser (browser closed mid-call)"
-            ) from exc
-        # wrap so the failure gets a proper taxonomy and any B-40 extracts ride along in
-        # details instead of being lost with the raw Playwright error (B-42)
-        err = RunnerError(f"browser error: {exc}")
+        err: RunnerError
+        if watchdog.fired.is_set():
+            err = RunnerTimeout("watchdog: hard-killed hanging browser (browser closed mid-call)")
+        else:
+            # wrap so the failure gets a proper taxonomy and any B-40 extracts ride along in
+            # details instead of being lost with the raw Playwright error (B-42)
+            err = RunnerError(f"browser error: {exc}")
         if extracts:
             err.details["extracts"] = extracts
         raise err from exc
@@ -202,12 +223,15 @@ def _capture_screenshot(
     settings: Settings,
     job: Job,
     mask_selectors: list[str] | None = None,
+    timeout_ms: float | None = None,
 ) -> str:
     settings.artifact_dir.mkdir(parents=True, exist_ok=True)
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
     extension = "jpg" if job.image_format == "jpeg" else "png"
     path = settings.artifact_dir / f"{safe_id}.{extension}"
     kwargs: dict[str, Any] = {"full_page": job.full_page}
+    if timeout_ms is not None:
+        kwargs["timeout"] = timeout_ms  # B-42: bound the call, never hang on a modal page
     if job.image_format == "jpeg":
         kwargs["type"] = "jpeg"
         kwargs["quality"] = job.image_quality
