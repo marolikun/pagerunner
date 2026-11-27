@@ -21,11 +21,12 @@ from .executor.overlays import OverlayLibrary
 from .executor.steps.browse import run_browse
 from .executor.steps.form_submit import run_form_submit
 from .executor.steps.screenshot import run_screenshot
-from .inbound.validator import enforce_ref_host_scoping, validate_job
+from .inbound.validator import enforce_ref_host_scoping, resolve_auth_ref, validate_job
 from .models.job import Job
 from .models.result import ErrorPayload, Result
 from .session.credentials import CredentialStore
 from .session.profile import ProfileStore
+from .session.site_credentials import SiteCredentialStore
 from .session.site_profiles import SiteProfileStore
 from .session.state import ProcessedJobs
 
@@ -96,6 +97,9 @@ def run_job(
             )
             active_store = store if store is not None else ProfileStore(settings.profile_dir)
             active_store.ensure_private()
+            # B-49: resolve an omitted auth.credential_ref from the job host via the
+            # site_credentials mapping (explicit ref wins); happens BEFORE B-46 scoping
+            resolve_auth_ref(job, site_credentials=SiteCredentialStore(settings.profile_dir))
             # B-46: domain scoping of vault refs — reject before any browser starts when the
             # job/step host is not in the referenced entry's allowed_hosts
             cred_store = (

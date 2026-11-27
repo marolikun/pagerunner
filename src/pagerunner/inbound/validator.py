@@ -90,7 +90,8 @@ def enforce_ref_host_scoping(
                 pass  # unknown profile: runtime fails with profile_value_missing as before
         return logical
 
-    if job.auth is not None and credential_store is not None:
+    # after resolve_auth_ref (B-49) the ref is set; guard for type-checkers and direct calls
+    if job.auth is not None and job.auth.credential_ref and credential_store is not None:
         check(
             job.auth.credential_ref,
             job_host,
@@ -110,6 +111,23 @@ def enforce_ref_host_scoping(
             continue
         ref = resolve_logical(step.value_ref, current_host)
         check(ref, current_host, "value_ref", profile_store.allowed_hosts(ref))
+
+
+def resolve_auth_ref(job: Job, *, site_credentials: Any) -> None:
+    """B-49: an auth block without explicit credential_ref is resolved from the job URL's
+    host via the site_credentials mapping (longest-suffix, then "default"). No mapping ->
+    job_rejected. An explicit credential_ref always wins. Runs before B-46 host scoping,
+    so the scope check applies to the resolved ref."""
+    if job.auth is None or job.auth.credential_ref:
+        return
+    host = urlsplit(str(job.url)).hostname
+    ref = site_credentials.resolve(host)
+    if ref is None:
+        raise JobRejected(
+            "auth block needs an explicit credential_ref or a sitecredential mapping for this host",
+            details={"host": host},
+        )
+    job.auth.credential_ref = ref
 
 
 def validate_job(
