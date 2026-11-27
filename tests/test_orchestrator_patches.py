@@ -116,8 +116,8 @@ def test_intake_type_alias_patch_normalizes_natural_language_types(tmp_path: Pat
 def test_backlog_refresh_statuses() -> None:
     # guard: key rows present; done-ness tracks the delivered PRs
     # (B-28 cloud queue, B-31..B-34 intake/values, B-37 browse #56, B-30 site profiles #58,
-    # B-12 watchdog, B-39 long-poll, B-40 extract, B-41 click, B-42 fail-fast, B-43 overlays);
-    # B-35 is in Umsetzung (next)
+    # B-12 watchdog, B-39 long-poll, B-40 extract, B-41 click, B-42 fail-fast, B-43 overlays,
+    # B-35 element screenshot (all done)
     backlog = (REPO / "docs" / "backlog.md").read_text(encoding="utf-8")
     for row_id in (
         "B-28",
@@ -136,11 +136,9 @@ def test_backlog_refresh_statuses() -> None:
         "B-43",
     ):
         assert f"| {row_id} " in backlog, row_id
-    for row_id in ("B-28", "B-30", "B-37", "B-12", "B-39", "B-40", "B-41", "B-42", "B-43"):
+    for row_id in ("B-28", "B-30", "B-37", "B-12", "B-35", "B-39", "B-40", "B-41", "B-42", "B-43"):
         row = next(line for line in backlog.splitlines() if line.startswith(f"| {row_id} "))
         assert "| done |" in row, row_id
-    b35 = next(line for line in backlog.splitlines() if line.startswith("| B-35 "))
-    assert "| next |" in b35
 
 
 def test_readback_patch_adds_result_getter_route() -> None:
