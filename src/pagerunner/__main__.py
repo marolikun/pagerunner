@@ -50,9 +50,19 @@ def build_parser() -> argparse.ArgumentParser:
     cred_actions = cred.add_subparsers(dest="action", required=True)
     p_set = cred_actions.add_parser("set", help="add/update a credential (interactive, no echo)")
     p_set.add_argument("ref")
+    p_set.add_argument(
+        "--allow-host",
+        action="append",
+        default=None,
+        metavar="HOST",
+        help="B-46: restrict this credential to HOST (repeatable; default: all hosts '*')",
+    )
     p_del = cred_actions.add_parser("delete", help="delete a credential")
     p_del.add_argument("ref")
     cred_actions.add_parser("list", help="list credential refs (names only)")
+    cred_actions.add_parser(
+        "hosts", help="B-46: list credential refs with their allowed hosts (names only)"
+    )
     prof = sub.add_parser(
         "profile",
         help="manage the local profile value store (values are never printed or logged; "
@@ -61,9 +71,19 @@ def build_parser() -> argparse.ArgumentParser:
     prof_actions = prof.add_subparsers(dest="action", required=True)
     p_set = prof_actions.add_parser("set", help="add/update a profile value (interactive, no echo)")
     p_set.add_argument("ref", help="value_ref name, e.g. 'name', 'email', 'phone'")
+    p_set.add_argument(
+        "--allow-host",
+        action="append",
+        default=None,
+        metavar="HOST",
+        help="B-46: restrict this value_ref to HOST (repeatable; default: all hosts '*')",
+    )
     p_del = prof_actions.add_parser("delete", help="delete a profile value")
     p_del.add_argument("ref")
     prof_actions.add_parser("list", help="list profile value refs (names only, never values)")
+    prof_actions.add_parser(
+        "hosts", help="B-46: list profile value refs with their allowed hosts (names only)"
+    )
     sp = sub.add_parser(
         "siteprofile",
         help="manage site profile mappings (B-30): profile -> host -> logical field -> vault "
@@ -89,11 +109,17 @@ def _handle_credentials(args: argparse.Namespace, settings: Settings) -> int:
         for ref in store.list_refs():
             print(ref)
         return 0
+    if args.action == "hosts":
+        for ref, hosts in sorted(store.list_entries().items()):
+            print(f"{ref}\t{','.join(hosts)}")
+        return 0
     if args.action == "set":
         username = input("username: ")
         password = getpass.getpass("password: ")
-        store.set(args.ref, username, password)
+        store.set(args.ref, username, password, allowed_hosts=args.allow_host)
         print(f"stored credential ref '{args.ref}' (value not displayed)")
+        if args.allow_host:
+            print(f"  allowed_hosts: {','.join(args.allow_host)}")
         return 0
     if args.action == "delete":
         if store.delete(args.ref):
@@ -110,10 +136,16 @@ def _handle_profile(args: argparse.Namespace, settings: Settings) -> int:
         for ref in store.list_refs():
             print(ref)
         return 0
+    if args.action == "hosts":
+        for ref in store.list_refs():
+            print(f"{ref}\t{','.join(store.allowed_hosts(ref) or ['*'])}")
+        return 0
     if args.action == "set":
         value = getpass.getpass(f"value for '{args.ref}' (no echo): ")
-        store.set_value(args.ref, value)
+        store.set_value(args.ref, value, allowed_hosts=args.allow_host)
         print(f"stored profile ref '{args.ref}' (value not displayed)")
+        if args.allow_host:
+            print(f"  allowed_hosts: {','.join(args.allow_host)}")
         return 0
     if args.action == "delete":
         if store.delete(args.ref):

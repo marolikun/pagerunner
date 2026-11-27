@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
-from ..errors import JobRejected
+from ..errors import JobRejected, ProfileValueMissing, RefHostNotAllowed
 from ..models.job import Job
 
 _FORBIDDEN_VALUE_REFS = frozenset(
@@ -56,6 +56,60 @@ def _host_allowed(host: str | None, allowed_hosts: list[str]) -> bool:
         for entry in allowed_hosts
         if entry and entry != "*"
     )
+
+
+def enforce_ref_host_scoping(
+    job: Job,
+    *,
+    profile_store: Any,
+    credential_store: Any = None,
+    site_profiles: Any = None,
+) -> None:
+    """B-46: vault refs (credential_ref / value_ref) may pin `allowed_hosts` (Key-Vault-style
+    domain scoping). The host of the job — or of a step's own goto URL — must match, otherwise
+    the job is rejected BEFORE any browser starts. Names and hosts only; values are never
+    touched here. Unknown refs are skipped (runtime raises profile_value_missing /
+    credential_missing as before)."""
+    job_host = urlsplit(str(job.url)).hostname
+
+    def check(ref: str, host: str | None, kind: str, hosts: list[str] | None) -> None:
+        if hosts is None or host is None:
+            return
+        if not _host_allowed(host, hosts):
+            raise RefHostNotAllowed(
+                f"{kind} '{ref}' is not allowed for host '{host}'",
+                details={"ref": ref, "host": host, "kind": kind, "allowed_hosts": hosts},
+            )
+
+    def resolve_logical(logical: str, host: str | None) -> str:
+        # B-30: with a site profile, the logical name maps to a vault ref for this host
+        if job.profile and site_profiles is not None:
+            try:
+                return str(site_profiles.resolve(job.profile, host, logical))
+            except ProfileValueMissing:
+                pass  # unknown profile: runtime fails with profile_value_missing as before
+        return logical
+
+    if job.auth is not None and credential_store is not None:
+        check(
+            job.auth.credential_ref,
+            job_host,
+            "credential_ref",
+            credential_store.allowed_hosts(job.auth.credential_ref),
+        )
+    for field in job.fields:
+        if field.value_ref:
+            ref = resolve_logical(field.value_ref, job_host)
+            check(ref, job_host, "value_ref", profile_store.allowed_hosts(ref))
+    # steps run in order: a goto step moves the "current host" for later value_refs
+    current_host = job_host
+    for step in job.steps:
+        if step.action == "goto" and step.url:
+            current_host = urlsplit(step.url).hostname
+        if not step.value_ref:
+            continue
+        ref = resolve_logical(step.value_ref, current_host)
+        check(ref, current_host, "value_ref", profile_store.allowed_hosts(ref))
 
 
 def validate_job(

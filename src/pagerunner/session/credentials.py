@@ -43,7 +43,7 @@ class CredentialStore:
         os.chmod(self.key_path, 0o600)
         return key
 
-    def _load(self) -> dict[str, dict[str, str]]:
+    def _load(self) -> dict[str, dict[str, Any]]:
         if not self.store_path.exists():
             return {}
         key = self._ensure_key()
@@ -58,7 +58,7 @@ class CredentialStore:
             raise RunnerError("credential store is malformed")
         return data
 
-    def _save(self, data: dict[str, dict[str, str]]) -> None:
+    def _save(self, data: dict[str, dict[str, Any]]) -> None:
         key = self._ensure_key()
         encrypted = Fernet(key).encrypt(json.dumps(data).encode("utf-8"))
         tmp = self.store_path.with_suffix(".tmp")
@@ -66,11 +66,47 @@ class CredentialStore:
         tmp.replace(self.store_path)
         os.chmod(self.store_path, 0o600)
 
-    def set(self, ref: str, username: str, password: str) -> None:
+    def set(
+        self,
+        ref: str,
+        username: str,
+        password: str,
+        *,
+        allowed_hosts: list[str] | None = None,
+    ) -> None:
+        """Store a credential. B-46: `allowed_hosts` pins the hosts this credential may be
+        used for (Key-Vault-style domain scoping); None keeps the entry's current scope
+        (default for new entries: ["*"] = unscoped, backwards compatible)."""
         data = self._load()
-        data[ref] = {"username": username, "password": password}
+        entry = data.get(ref) or {}
+        if allowed_hosts is None:
+            hosts = list(entry.get("allowed_hosts") or ["*"])
+        else:
+            hosts = list(allowed_hosts)
+        data[ref] = {"username": username, "password": password, "allowed_hosts": hosts}
         self._save(data)
         logger.info("credential stored", extra={"credential_ref": ref})
+
+    def allowed_hosts(self, ref: str) -> list[str] | None:
+        """B-46: hosts this credential may be used for. None = ref unknown (runtime raises
+        credential_missing). Legacy entries without the key are unscoped (["*"])."""
+        entry = self._load().get(ref)
+        if entry is None:
+            return None
+        hosts = entry.get("allowed_hosts")
+        return list(hosts) if hosts else ["*"]
+
+    def set_allowed_hosts(self, ref: str, hosts: list[str]) -> None:
+        data = self._load()
+        if ref not in data:
+            raise CredentialMissing(f"credential_ref not present in local store: {ref}")
+        data[ref]["allowed_hosts"] = list(hosts)
+        self._save(data)
+        logger.info("credential host scope updated", extra={"credential_ref": ref})
+
+    def list_entries(self) -> dict[str, list[str]]:
+        """ref -> allowed_hosts (names only, never values) for CLI listing."""
+        return {ref: self.allowed_hosts(ref) or ["*"] for ref in self.list_refs()}
 
     def get(self, ref: str) -> Credential:
         entry = self._load().get(ref)

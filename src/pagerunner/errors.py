@@ -68,5 +68,12 @@ class CredentialMissing(RunnerError):
     taxonomy = "credential_missing"
 
 
+class RefHostNotAllowed(RunnerError):
+    """B-46: a vault ref (credential_ref/value_ref) is scoped to allowed_hosts and the
+    job/step host is not among them — rejected before any browser starts."""
+
+    taxonomy = "ref_host_not_allowed"
+
+
 class LoginFailed(RunnerError):
     taxonomy = "login_failed"
