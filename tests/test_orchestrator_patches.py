@@ -117,7 +117,7 @@ def test_backlog_refresh_statuses() -> None:
     # guard: key rows present; done-ness tracks the delivered PRs
     # (B-28 cloud queue, B-31..B-34 intake/values, B-37 browse #56, B-30 site profiles #58,
     # B-12 watchdog, B-39 long-poll, B-40 extract, B-41 click, B-42 fail-fast, B-43 overlays,
-    # B-35 element screenshot (all done)
+    # B-35 element screenshot, B-38 Azure gap analysis (all done)
     backlog = (REPO / "docs" / "backlog.md").read_text(encoding="utf-8")
     for row_id in (
         "B-28",
@@ -134,9 +134,22 @@ def test_backlog_refresh_statuses() -> None:
         "B-41",
         "B-42",
         "B-43",
+        "B-38",
     ):
         assert f"| {row_id} " in backlog, row_id
-    for row_id in ("B-28", "B-30", "B-37", "B-12", "B-35", "B-39", "B-40", "B-41", "B-42", "B-43"):
+    for row_id in (
+        "B-28",
+        "B-30",
+        "B-37",
+        "B-12",
+        "B-35",
+        "B-38",
+        "B-39",
+        "B-40",
+        "B-41",
+        "B-42",
+        "B-43",
+    ):
         row = next(line for line in backlog.splitlines() if line.startswith(f"| {row_id} "))
         assert "| done |" in row, row_id
 
