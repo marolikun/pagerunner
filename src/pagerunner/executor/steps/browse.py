@@ -150,6 +150,9 @@ def _extract(
         with file_path.open("a", encoding="utf-8") as fh:
             fh.write(f"--- step {index} what={what} chars={len(content)}/{full_chars} ---\n")
             fh.write(content + "\n")
+        # page text/HTML can contain sensitive content (e.g. router config after a C2
+        # login) — keep the artifact owner-only, like the vault (values.json 0600)
+        file_path.chmod(0o600)
         path = str(file_path)
     extracts.append(
         {
