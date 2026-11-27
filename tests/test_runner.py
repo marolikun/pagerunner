@@ -197,3 +197,125 @@ def test_report_url_strips_query_string_but_keeps_path() -> None:
     )
     assert _report_url("https://example.com/") == "https://example.com/"
     assert _report_url(None) is None
+
+
+# --- B-35: screenshot_selector clips the evidence screenshot to an element ---
+
+
+def _b35_job(**overrides: Any) -> Any:
+    from pagerunner.models.job import Job
+
+    raw: dict[str, Any] = {
+        "job_id": "el-1",
+        "type": "screenshot",
+        "url": "https://example.com",
+    }
+    raw.update(overrides)
+    return Job.model_validate(raw)
+
+
+def test_capture_screenshot_element_selector_clips(settings: Settings) -> None:
+    import pagerunner.runner as runner_mod
+
+    calls: dict[str, Any] = {}
+
+    class _Loc:
+        def filter(self, **kwargs: Any) -> _Loc:
+            calls["filter"] = kwargs
+            return self
+
+        @property
+        def first(self) -> _Loc:
+            return self
+
+        def screenshot(self, **kwargs: Any) -> None:
+            calls["element"] = kwargs
+            Path(kwargs["path"]).write_bytes(b"el")
+
+    class _Page:
+        def locator(self, selector: str) -> _Loc:
+            calls["selector"] = selector
+            return _Loc()
+
+        def screenshot(self, **kwargs: Any) -> None:
+            calls["page"] = kwargs
+
+    job = _b35_job(screenshot_selector="#confirm", image_format="jpeg", image_quality=40)
+    path = runner_mod._capture_screenshot(_Page(), settings, job, timeout_ms=30_000)  # type: ignore[arg-type]
+    assert path.endswith("el-1.jpg")
+    assert Path(path).read_bytes() == b"el"
+    assert calls["selector"] == "#confirm"
+    assert calls["filter"] == {"visible": True}
+    assert calls["element"]["path"] == path
+    # element wait is capped (B-35), format kwargs ride along, full_page does not apply
+    assert calls["element"]["timeout"] == 10_000
+    assert calls["element"]["type"] == "jpeg"
+    assert calls["element"]["quality"] == 40
+    assert "full_page" not in calls["element"]
+    assert "page" not in calls  # no fallback when the element shot succeeds
+
+
+def test_capture_screenshot_element_falls_back_to_page_on_failure(settings: Settings) -> None:
+    from playwright.sync_api import Error as PlaywrightError
+
+    import pagerunner.runner as runner_mod
+
+    calls: dict[str, Any] = {}
+
+    class _Loc:
+        def filter(self, **kwargs: Any) -> _Loc:
+            return self
+
+        @property
+        def first(self) -> _Loc:
+            return self
+
+        def screenshot(self, **kwargs: Any) -> None:
+            raise PlaywrightError("element is not visible")
+
+    class _Page:
+        def locator(self, selector: str) -> _Loc:
+            return _Loc()
+
+        def screenshot(self, **kwargs: Any) -> None:
+            calls["page"] = kwargs
+            Path(kwargs["path"]).write_bytes(b"page")
+
+    job = _b35_job(screenshot_selector="#missing", full_page=True)
+    path = runner_mod._capture_screenshot(_Page(), settings, job)  # type: ignore[arg-type]
+    assert "page" in calls  # fell back to the page screenshot
+    assert calls["page"]["full_page"] is True
+    assert Path(path).read_bytes() == b"page"
+
+
+def test_capture_screenshot_element_passes_mask(settings: Settings) -> None:
+    import pagerunner.runner as runner_mod
+
+    calls: dict[str, Any] = {}
+
+    class _Loc:
+        def filter(self, **kwargs: Any) -> _Loc:
+            return self
+
+        @property
+        def first(self) -> _Loc:
+            return self
+
+        def screenshot(self, **kwargs: Any) -> None:
+            calls["element"] = kwargs
+            Path(kwargs["path"]).write_bytes(b"el")
+
+    class _Page:
+        def locator(self, selector: str) -> _Loc:
+            calls.setdefault("locators", []).append(selector)
+            return _Loc()
+
+        def screenshot(self, **kwargs: Any) -> None:
+            calls["page"] = kwargs
+
+    job = _b35_job(screenshot_selector="#confirm")
+    runner_mod._capture_screenshot(_Page(), settings, job, mask_selectors=["#pw"])  # type: ignore[arg-type]
+    assert calls["element"]["mask_color"] == "#000000"
+    assert len(calls["element"]["mask"]) == 1
+    assert calls["locators"] == ["#pw", "#confirm"]  # mask locator first, then the element
+    assert "page" not in calls

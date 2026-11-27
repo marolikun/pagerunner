@@ -13,5 +13,6 @@
     {"action": "screenshot"}
   ],
   "success_text": "Artikel",
+  "screenshot_selector": "#headline",
   "timeout_s": 60
 }

@@ -334,3 +334,55 @@ def test_browse_extract_step_returns_text_readback(
     assert extracts[0]["what"] == "text" and "Krefeld" in extracts[0]["preview"]
     assert extracts[1]["what"] == "html" and extracts[1]["selector"] == "#search"
     assert extracts[0]["path"] is not None and Path(extracts[0]["path"]).is_file()
+
+
+def _png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def test_browse_screenshot_selector_clips_evidence_to_element(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-browse-element",
+        screenshot_selector="#headline",
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.screenshot is not None
+    shot = Path(result.screenshot)
+    assert shot.is_file()
+    width, _height = _png_size(shot)
+    assert width < 1280  # clipped to the headline element, not the 1280px viewport
+
+
+def test_browse_screenshot_selector_falls_back_to_page_when_missing(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-browse-element-missing",
+        screenshot_selector="#does-not-exist",
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success"  # evidence fallback must not fail the job
+    assert result.screenshot is not None
+    shot = Path(result.screenshot)
+    assert shot.is_file()
+    width, _height = _png_size(shot)
+    assert width == 1280  # full page/viewport screenshot as fallback
