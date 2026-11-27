@@ -39,7 +39,7 @@ inbound ports, LLM at runtime.
 | Validation | `inbound/validator.py` | Schema validation + stage C rejection (login/banking/payment/credentials), HTTPS-only except localhost |
 | Orchestration | `runner.py` | Per-job lifecycle, retry policy, taxonomy → status mapping, screenshot capture, hard per-job watchdog (B-12: after `timeout_s` + 30 s grace the browser child processes are SIGKILLed and the job is reported as `timeout`; B-42: only a *fired* watchdog remaps the taxonomy — a plain step failure keeps its own taxonomy, evidence screenshots are bounded (30 s success / 10 s error path, best-effort) so a modal page cannot hang the error path, and the remap preserves `details` incl. `original_taxonomy`; B-35: `screenshot_selector` clippt den Evidence-Screenshot auf das erste sichtbare Element (Wait gedeckelt auf 10 s, Fallback auf Seiten-Screenshot)) |
 | Executor | `executor/` | Persistent Chromium context (headful under Xvfb), anti-detect init script, human-like timing, `login` step (stage C2) + `form_submit` steps with per-step verification + `browse` step lists (B-37); password fields masked in screenshots |
-| Session | `session/profile.py`, `session/credentials.py` | Value store (`values.json`) and encrypted credential store (`credentials.enc` + `.key`, Fernet/AES-GCM, dir `0700`, files `0600`); jobs only carry `value_ref` / `credential_ref` |
+| Session | `session/profile.py`, `session/credentials.py` | Value store (`values.json`) and encrypted credential store (`credentials.enc` + `.key`, Fernet/AES-GCM, dir `0700`, files `0600`); jobs only carry `value_ref` / `credential_ref`; B-46: per-entry `allowed_hosts` (domain scoping, Key-Vault-style) enforced pre-launch with taxonomy `ref_host_not_allowed` |
 | Reporting | `report/reporter.py`, `report/outbox.py` | Outbound POST of result JSON + screenshot (multipart); on failure the result is spooled in the local outbox (`PAGE_RUNNER_OUTBOX_DIR`) and retried on the next cycle/startup — no result is lost |
 | State | `session/state.py` | `processed.json` (mode `0600`): terminal results per `job_id`, so re-delivered jobs are not executed twice (idempotent) |
 | Health | `health.py` | `GET /health` on loopback only (host enforced in config) |
@@ -163,7 +163,10 @@ Every error payload contains `job_id`, `message`, optional `details` and a
 - **Personal data & credentials**: only inside the protected state/profile directories
   (mode `0700`, files `0600`). Jobs contain `value_ref` / `credential_ref` placeholders;
   the credential store is encrypted at rest (Fernet/AES-GCM) with the key next to it
-  (`0600`); error details deliberately avoid echoing values (only lengths/refs).
+  (`0600`); error details deliberately avoid echoing values (only lengths/refs). B-46: each
+vault entry may pin `allowed_hosts`; `enforce_ref_host_scoping` rejects a job whose host (or
+goto-step host) is not allowed for a referenced ref — taxonomy `ref_host_not_allowed`, before
+any browser starts. Legacy entries without the key are unscoped (`["*"]`).
   TPM2-sealing of the key is planned (backlog B-23). Cloud compromise cannot expose
   credentials: the orchestrator only ever receives the ref names.
 - **Stage C**: credential-like `value_ref`s and login/banking/payment URLs are rejected

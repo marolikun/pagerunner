@@ -109,3 +109,53 @@ def test_profile_set_uses_getpass_and_never_prints_value(
     assert store.list_refs() == ["phone"]
     assert main(["profile", "delete", "phone"]) == 0
     assert store.list_refs() == []
+
+
+# --- B-46: --allow-host on set + hosts listing (names only, never values) ---
+
+
+def test_credentials_set_allow_host_and_hosts_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store_path = tmp_path / "c.enc"
+    monkeypatch.setenv("PAGE_RUNNER_CREDENTIALS_STORE", str(store_path))
+    monkeypatch.setattr("builtins.input", lambda prompt="": "admin")
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "pw-123")
+    assert (
+        main(
+            [
+                "credentials",
+                "set",
+                "router",
+                "--allow-host",
+                "192.168.0.1",
+                "--allow-host",
+                "fritz.box",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "pw-123" not in out
+    assert "192.168.0.1" in out
+    assert CredentialStore(store_path).allowed_hosts("router") == ["192.168.0.1", "fritz.box"]
+    assert main(["credentials", "hosts"]) == 0
+    out = capsys.readouterr().out
+    assert "router" in out and "192.168.0.1" in out and "fritz.box" in out and "pw-123" not in out
+
+
+def test_profile_set_allow_host_and_hosts_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from pagerunner.session.profile import ProfileStore
+
+    profile_dir = tmp_path / "profile"
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(profile_dir))
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "geheim-456")
+    assert main(["profile", "set", "email_work", "--allow-host", "work.example"]) == 0
+    out = capsys.readouterr().out
+    assert "geheim-456" not in out and "work.example" in out
+    assert ProfileStore(profile_dir).allowed_hosts("email_work") == ["work.example"]
+    assert main(["profile", "hosts"]) == 0
+    out = capsys.readouterr().out
+    assert "email_work" in out and "work.example" in out and "geheim-456" not in out

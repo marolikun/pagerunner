@@ -67,6 +67,13 @@ $PR profile list      # names only, never values
 $PR profile delete phone
 ```
 
+**Host-Scoping (B-46, Key-Vault-ähnlich):** Jeder Vault-Eintrag kann auf bestimmte Hosts
+beschränkt werden — `profile set email_work --allow-host mail.work.example --allow-host '*.corp.local'`
+bzw. `credentials set router --allow-host 192.168.0.1`. Ohne Angabe gilt `*` (alle Hosts,
+abwärtskompatibel). Ein Job, dessen Host (oder ein `goto`-Step) nicht in der Liste des
+referenzierten Refs steht, wird mit Taxonomie `ref_host_not_allowed` abgelehnt, **bevor** ein
+Browser startet. Anzeige: `profile hosts` / `credentials hosts` (nur Namen, nie Werte).
+
 Jobs only ever carry the **ref name** (`"value_ref": "name"`) — values never leave the Pi
 (not in chat, not in the job JSON, not in the cloud queue, not in git). If a `value_ref` is
 missing, the job aborts with `profile_value_missing` and no value is leaked. To add a value

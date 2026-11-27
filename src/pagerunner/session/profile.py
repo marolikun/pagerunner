@@ -56,13 +56,41 @@ class ProfileStore:
         if self._file.exists():
             os.chmod(self._file, 0o600)
 
-    def load(self) -> dict[str, str]:
+    def _load_raw(self) -> dict[str, object]:
         if not self._file.exists():
             return {}
         data: object = json.loads(self._file.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise RunnerError("profile value store is malformed (expected JSON object)")
-        return {str(key): str(value) for key, value in data.items()}
+        return data
+
+    def load(self) -> dict[str, str]:
+        """ref -> value. B-46: entries on disk may be plain strings (legacy) or objects
+        {"value": ..., "allowed_hosts": [...]}; both normalize to ref -> value here."""
+        out: dict[str, str] = {}
+        for key, entry in self._load_raw().items():
+            if isinstance(entry, dict):
+                out[str(key)] = str(entry.get("value", ""))
+            else:
+                out[str(key)] = str(entry)
+        return out
+
+    def allowed_hosts(self, value_ref: str) -> list[str] | None:
+        """B-46: hosts this value_ref may be used for (Key-Vault-style domain scoping).
+        None = ref unknown (runtime raises profile_value_missing); legacy plain-string
+        entries are unscoped (["*"]). Alias resolution applies like in get()."""
+        raw = self._load_raw()
+        entry: object = raw.get(value_ref)
+        if entry is None:
+            canonical = VALUE_REF_ALIASES.get(value_ref.lower())
+            if canonical is not None:
+                entry = raw.get(canonical)
+        if entry is None:
+            return None
+        if isinstance(entry, dict):
+            hosts = entry.get("allowed_hosts")
+            return list(hosts) if hosts else ["*"]
+        return ["*"]
 
     def get(self, value_ref: str) -> str:
         values = self.load()
@@ -98,20 +126,36 @@ class ProfileStore:
     def list_refs(self) -> list[str]:
         return sorted(self.load().keys())
 
-    def set_value(self, value_ref: str, value: str) -> None:
-        values = self.load()
-        values[value_ref] = value
-        self.save(values)
+    def set_value(
+        self,
+        value_ref: str,
+        value: str,
+        *,
+        allowed_hosts: list[str] | None = None,
+    ) -> None:
+        """Store a value. B-46: `allowed_hosts` pins the hosts this value may be used for;
+        None keeps the current scope (legacy/new entries default to ["*"] = unscoped)."""
+        raw = self._load_raw()
+        existing = raw.get(value_ref)
+        if allowed_hosts is None:
+            if isinstance(existing, dict):
+                hosts = list(existing.get("allowed_hosts") or ["*"])
+            else:
+                hosts = ["*"]
+        else:
+            hosts = list(allowed_hosts)
+        raw[value_ref] = {"value": value, "allowed_hosts": hosts}
+        self.save(raw)
 
     def delete(self, value_ref: str) -> bool:
-        values = self.load()
-        if value_ref not in values:
+        raw = self._load_raw()
+        if value_ref not in raw:
             return False
-        del values[value_ref]
-        self.save(values)
+        del raw[value_ref]
+        self.save(raw)
         return True
 
-    def save(self, values: dict[str, str]) -> None:
+    def save(self, values: dict[str, object]) -> None:
         self.ensure_private()
         self._file.write_text(json.dumps(values, indent=2, ensure_ascii=False), encoding="utf-8")
         os.chmod(self._file, 0o600)

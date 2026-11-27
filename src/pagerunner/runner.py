@@ -21,7 +21,7 @@ from .executor.overlays import OverlayLibrary
 from .executor.steps.browse import run_browse
 from .executor.steps.form_submit import run_form_submit
 from .executor.steps.screenshot import run_screenshot
-from .inbound.validator import validate_job
+from .inbound.validator import enforce_ref_host_scoping, validate_job
 from .models.job import Job
 from .models.result import ErrorPayload, Result
 from .session.credentials import CredentialStore
@@ -96,6 +96,17 @@ def run_job(
             )
             active_store = store if store is not None else ProfileStore(settings.profile_dir)
             active_store.ensure_private()
+            # B-46: domain scoping of vault refs — reject before any browser starts when the
+            # job/step host is not in the referenced entry's allowed_hosts
+            cred_store = (
+                CredentialStore(settings.credentials_store) if job.auth is not None else None
+            )
+            enforce_ref_host_scoping(
+                job,
+                profile_store=active_store,
+                credential_store=cred_store,
+                site_profiles=SiteProfileStore(settings.profile_dir),
+            )
             active_rng = rng if rng is not None else random.Random()
             final_url, screenshot, extracts = _execute(job, settings, active_store, active_rng)
             return Result(
