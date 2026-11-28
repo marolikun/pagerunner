@@ -20,6 +20,9 @@ class Result(BaseModel):
     error: ErrorPayload | None = None
     screenshot: str | None = None
     final_url: str | None = None
+    # B-50 L1: video recording of the job (webm artifact on the Pi, 0600) when the job set
+    # record_video=true; None otherwise. Content is NOT posted to the cloud with the result.
+    video: str | None = None
     started_at: datetime
     finished_at: datetime
     # B-40: read-back payload of browse "extract" steps (what/chars/path/preview per step);

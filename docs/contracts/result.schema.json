@@ -90,6 +90,18 @@
       "default": null,
       "title": "Final Url"
     },
+    "video": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Video"
+    },
     "started_at": {
       "format": "date-time",
       "title": "Started At",
@@ -99,6 +111,19 @@
       "format": "date-time",
       "title": "Finished At",
       "type": "string"
+    },
+    "details": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Details"
     }
   },
   "required": [

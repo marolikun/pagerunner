@@ -118,7 +118,7 @@ Router-Beispiel (Auszug):
   Feldinhalt nach `fill`); ohne Verifikation gilt der Schritt als fehlgeschlagen.
 - Ende des Jobs: immer Screenshot als Evidence (bestehendes Result-Schema:
   `status`, `final_url`, `screenshot` — erweitert um optionales `details`
-  für `extract`-Readbacks (B-40); `screenshot_selector` (B-35: Evidence-Screenshot wird auf das erste sichtbare Element geclippt, `full_page` greift dann nicht; ist das Element nicht sichtbar, Fallback auf den normalen Seiten-Screenshot).
+  für `extract`-Readbacks (B-40); `screenshot_selector` (B-35: Evidence-Screenshot wird auf das erste sichtbare Element geclippt, `full_page` greift dann nicht; ist das Element nicht sichtbar, Fallback auf den normalen Seiten-Screenshot); B-50 L1: `record_video: true` zeichnet zusätzlich ein Job-Video (`artifacts/<job_id>.webm`, 0600, Pfad in `Result.video`) — z. B. um Abläufe nachträglich anzusehen.
 - Fehler-Taxonomie wie gehabt: `selector_not_found` / `page_structure_changed` → Abbruch
   + Screenshot; `bot_detection` / unlösbares Captcha → `stage_b_required`; `timeout` →
   1 konfigurierter Retry, dann melden; `network_error` → Retry mit Backoff.

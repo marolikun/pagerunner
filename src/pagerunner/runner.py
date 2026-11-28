@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import random
 import re
+import shutil
 import threading
 import time
 from datetime import UTC, datetime
@@ -90,6 +92,7 @@ def run_job(
     job_id = str(raw.get("job_id") or "unknown")
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         try:
+            video_out: list[str | None] = [None]
             job = validate_job(
                 raw,
                 allow_login=settings.allow_login_jobs,
@@ -112,19 +115,22 @@ def run_job(
                 site_profiles=SiteProfileStore(settings.profile_dir),
             )
             active_rng = rng if rng is not None else random.Random()
-            final_url, screenshot, extracts = _execute(job, settings, active_store, active_rng)
+            final_url, screenshot, extracts = _execute(
+                job, settings, active_store, active_rng, video_out=video_out
+            )
             return Result(
                 job_id=job.job_id,
                 status="success",
                 screenshot=screenshot,
                 final_url=final_url,
+                video=video_out[0],
                 started_at=started_at,
                 finished_at=datetime.now(UTC),
                 details={"extracts": extracts} if extracts else None,
             )
         except RunnerError as exc:
             if exc.taxonomy not in _RETRYABLE_TAXONOMIES or attempt == _MAX_ATTEMPTS:
-                return _failure_result(job_id, exc, started_at)
+                return _failure_result(job_id, exc, started_at, video=video_out[0])
             time.sleep(2.0 * attempt)
     raise RuntimeError("unreachable: attempt loop always returns")
 
@@ -148,7 +154,12 @@ def _report_url(url: str | None) -> str | None:
 
 
 def _execute(
-    job: Job, settings: Settings, store: ProfileStore, rng: random.Random
+    job: Job,
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    *,
+    video_out: list[str | None] | None = None,
 ) -> tuple[str | None, str | None, list[dict[str, Any]]]:
     credentials = CredentialStore(settings.credentials_store) if job.auth is not None else None
     extracts: list[dict[str, Any]] = []
@@ -156,6 +167,7 @@ def _execute(
         session = BrowserSession.launch(
             settings,
             viewport=ViewportSize(width=job.viewport_width, height=job.viewport_height),
+            record_video=job.record_video,  # B-50 L1
         )
     except Exception as exc:
         raise RunnerError(f"browser session failed to start: {exc}") from exc
@@ -234,6 +246,9 @@ def _execute(
     finally:
         watchdog.cancel()
         session.close()
+        if video_out is not None and job.record_video:
+            # B-50 L1: Playwright finalizes the .webm on context close; move it into artifacts
+            video_out[0] = _finalize_video(session.page, job, settings)
 
 
 def _capture_screenshot(
@@ -279,10 +294,36 @@ def _capture_screenshot(
     return str(path)
 
 
-def _failure_result(job_id: str, error: RunnerError, started_at: datetime) -> Result:
+def _finalize_video(page: Page, job: Job, settings: Settings) -> str | None:
+    """B-50 L1: after context close, move Playwright's .webm to artifacts/<job_id>.webm (0600).
+    Best-effort: never raises, returns None when no video was recorded."""
+    try:
+        video = page.video
+        if video is None:
+            return None
+        src = Path(video.path())
+        if not src.is_file():
+            return None
+        settings.artifact_dir.mkdir(parents=True, exist_ok=True)
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
+        dst = settings.artifact_dir / f"{safe_id}.webm"
+        shutil.move(str(src), str(dst))
+        os.chmod(dst, 0o600)
+        logger.info("job video recorded", extra={"job_id": job.job_id, "video": str(dst)})
+        return str(dst)
+    except Exception as exc:
+        logger.warning("video finalize failed (best-effort): %s", exc)
+        return None
+
+
+def _failure_result(
+    job_id: str, error: RunnerError, started_at: datetime, *, video: str | None = None
+) -> Result:
     status = "stage_b_required" if error.taxonomy in _STAGE_B_TAXONOMIES else "failed"
     raw_screenshot = error.details.get("screenshot")
     screenshot_path = raw_screenshot if isinstance(raw_screenshot, str) else None
+    if video is not None:
+        error.details["video"] = video  # evidence path rides in details on failure
     return Result(
         job_id=job_id,
         status=status,

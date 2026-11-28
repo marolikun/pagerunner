@@ -91,7 +91,7 @@ def test_screenshot_job_dispatches_to_run_screenshot(
     monkeypatch.setattr(
         runner_mod.BrowserSession,
         "launch",
-        classmethod(lambda cls, s, viewport=None: _FakeSession()),
+        classmethod(lambda cls, s, viewport=None, record_video=False: _FakeSession()),
     )
 
     def _fake_run_screenshot(
@@ -164,7 +164,9 @@ def test_launch_receives_job_viewport(monkeypatch: pytest.MonkeyPatch, settings:
         def close(self) -> None:
             pass
 
-    def _fake_launch(cls: type, s: Settings, viewport: object = None) -> _FakeSession:
+    def _fake_launch(
+        cls: type, s: Settings, viewport: object = None, record_video: bool = False
+    ) -> _FakeSession:
         seen["viewport"] = viewport
         return _FakeSession()
 
@@ -319,3 +321,110 @@ def test_capture_screenshot_element_passes_mask(settings: Settings) -> None:
     assert len(calls["element"]["mask"]) == 1
     assert calls["locators"] == ["#pw", "#confirm"]  # mask locator first, then the element
     assert "page" not in calls
+
+
+# --- B-50 L1: record_video produces a 0600 webm artifact and Result.video ---
+
+
+def _video_stub_session(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings, tmp_webm: Path
+) -> None:
+
+    import pagerunner.runner as runner_mod
+
+    class _FakeVideo:
+        def path(self) -> str:
+            return str(tmp_webm)
+
+    class _FakePage:
+        url = "https://example.com/"
+        video = _FakeVideo()
+
+        def screenshot(self, **kwargs: object) -> None:
+            path = kwargs["path"]
+            assert isinstance(path, str)
+            Path(path).write_bytes(b"jpg")
+
+        def locator(self, selector: str) -> object:
+            return object()
+
+    class _FakeSession:
+        def __init__(self) -> None:
+            self.page = _FakePage()
+            self.closed = False
+
+        def close(self) -> None:
+            # Playwright finalizes the video file on context close
+            tmp_webm.write_bytes(b"webm-bytes")
+            self.closed = True
+
+        def kill(self) -> int:
+            return 0
+
+    monkeypatch.setattr(
+        runner_mod.BrowserSession,
+        "launch",
+        classmethod(lambda cls, s, viewport=None, record_video=False: _FakeSession()),
+    )
+    monkeypatch.setattr(runner_mod, "run_form_submit", lambda *a, **k: None)
+
+
+def test_record_video_success_result_carries_webm_artifact(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import os
+    import stat
+
+    tmp_webm = tmp_path / "raw.webm"
+    _video_stub_session(monkeypatch, settings, tmp_webm)
+    raw = _job(job_id="vid-0001", record_video=True)
+    result = run_job(raw, settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.video is not None
+    assert result.video.endswith("vid-0001.webm")
+    video_path = Path(result.video)
+    assert video_path.is_file()
+    assert video_path.read_bytes() == b"webm-bytes"
+    assert stat.S_IMODE(os.stat(video_path).st_mode) == 0o600
+    assert not tmp_webm.exists()  # moved into artifacts
+
+
+def test_record_video_off_by_default(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    tmp_webm = tmp_path / "raw.webm"
+    _video_stub_session(monkeypatch, settings, tmp_webm)
+    result = run_job(_job(job_id="vid-0002"), settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.video is None
+
+
+def test_record_video_rides_in_details_on_failure(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import pagerunner.runner as runner_mod
+    from pagerunner.errors import SelectorNotFound
+
+    tmp_webm = tmp_path / "raw.webm"
+    _video_stub_session(monkeypatch, settings, tmp_webm)
+
+    def boom(*a: object, **k: object) -> None:
+        raise SelectorNotFound("nope")
+
+    monkeypatch.setattr(runner_mod, "run_form_submit", boom)
+    result = run_job(_job(job_id="vid-0003", record_video=True), settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.details.get("video", "").endswith("vid-0003.webm")
