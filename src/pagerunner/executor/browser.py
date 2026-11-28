@@ -72,15 +72,33 @@ class BrowserSession:
     page: Page
 
     @classmethod
-    def launch(cls, settings: Settings, viewport: ViewportSize | None = None) -> BrowserSession:
+    def launch(
+        cls,
+        settings: Settings,
+        viewport: ViewportSize | None = None,
+        *,
+        record_video: bool = False,
+    ) -> BrowserSession:
         playwright = sync_playwright().start()
+        vp = viewport or ViewportSize(width=1280, height=800)
+        extra: dict[str, object] = {}
+        if record_video:
+            # B-50 L1: Playwright writes the .webm into record_video_dir when the context
+            # closes; the runner then moves it to artifacts/<job_id>.webm (0600).
+            extra["record_video_dir"] = str(settings.artifact_dir / ".video-tmp")
+            # keep videos small: half viewport, capped
+            extra["record_video_size"] = ViewportSize(
+                width=max(320, min(vp["width"] // 2, 640)),
+                height=max(240, min(vp["height"] // 2, 400)),
+            )
         try:
             context = playwright.chromium.launch_persistent_context(
                 user_data_dir=str(settings.profile_dir / "chromium"),
                 headless=settings.headless,
                 user_agent=_USER_AGENT,
-                viewport=viewport or ViewportSize(width=1280, height=800),
+                viewport=vp,
                 args=["--disable-blink-features=AutomationControlled"],
+                **extra,  # type: ignore[arg-type]
             )
         except Exception:
             playwright.stop()

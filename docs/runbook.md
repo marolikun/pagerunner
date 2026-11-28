@@ -74,6 +74,8 @@ abwärtskompatibel). Ein Job, dessen Host (oder ein `goto`-Step) nicht in der Li
 referenzierten Refs steht, wird mit Taxonomie `ref_host_not_allowed` abgelehnt, **bevor** ein
 Browser startet. Anzeige: `profile hosts` / `credentials hosts` (nur Namen, nie Werte).
 
+**Live View (B-50):** L1 — Job-Feld `"record_video": true` zeichnet das ganze Job-Video als `artifacts/<job_id>.webm` (`0600`) auf; Pfad steht im Result (`video`, bei Fehler in `error.details.video`). Video-Content wird NICHT in die Cloud gepostet. L3 (manuell-interaktiv): Service stoppen, dann Xvfb-Display per wayvnc (loopback) + ssh-Tunnel (`ssh -L 5900:127.0.0.1:5900`) mit VNC-Client — nie zwei Browser auf einem Profil.
+
 **Credential-Auto-Resolution nach Host (B-49):** Statt `auth.credential_ref` im Job kann eine
 Mappingdatei `site_credentials.json` pro Host den Ref vorgeben — der Runner löst bei
 fehlendem `credential_ref` über längsten Host-Suffix auf (dann `default`), expliziter Ref gewinnt.

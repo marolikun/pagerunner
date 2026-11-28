@@ -130,6 +130,9 @@ class Job(BaseModel):
     # confirmation area. `full_page` is ignored for element screenshots. Best-effort:
     # if the element is not visible in time, the runner falls back to the page screenshot.
     screenshot_selector: str | None = Field(default=None, min_length=1, max_length=512)
+    # B-50 (Live View, Stufe L1): record a video of the whole job (webm artifact on the Pi,
+    # 0600, path reported as Result.video). Off by default to not bloat the artifacts dir.
+    record_video: bool = False
     # Browser viewport; smaller viewports produce much smaller screenshots.
     viewport_width: int = Field(default=1280, ge=320, le=3840)
     viewport_height: int = Field(default=800, ge=240, le=2160)

@@ -475,6 +475,11 @@
       "default": null,
       "title": "Screenshot Selector"
     },
+    "record_video": {
+      "default": false,
+      "title": "Record Video",
+      "type": "boolean"
+    },
     "viewport_width": {
       "default": 1280,
       "maximum": 3840,

@@ -149,6 +149,7 @@ def test_backlog_refresh_statuses() -> None:
         "B-47",
         "B-48",
         "B-49",
+        "B-50",
     ):
         assert f"| {row_id} " in backlog, row_id
     for row_id in (
