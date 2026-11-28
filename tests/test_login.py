@@ -40,6 +40,9 @@ class FakeLocator:
     def input_value(self) -> str:
         return self.value
 
+    def inner_html(self, timeout: int | None = None) -> str:
+        return self.page.html_text
+
     def filter(self, **kwargs: Any) -> FakeLocator:
         return self
 
@@ -49,8 +52,14 @@ class FakeLocator:
 
 
 class FakePage:
-    def __init__(self, body_text: str = "", url: str = "http://192.168.0.17/") -> None:
+    def __init__(
+        self, body_text: str = "", url: str = "http://192.168.0.17/", html_text: str | None = None
+    ) -> None:
         self.body_text = body_text
+        # raw HTML source (page.locator("html").inner_html()); defaults to wrapping body_text
+        self.html_text = (
+            html_text if html_text is not None else f"<html><body>{body_text}</body></html>"
+        )
         self.url = url
         self.missing: set[str] = set()
         self.locators: dict[str, FakeLocator] = {}
@@ -150,9 +159,12 @@ def test_login_with_username_fills_both(cred_store: CredentialStore) -> None:
 
 
 def test_login_selector_missing_reports_session_blocked(cred_store: CredentialStore) -> None:
+    # faithful to the 2026-11-28 incident page: the marker sits inside a <script> tag,
+    # so visible text (inner_text) is empty — detection must also scan the raw HTML
     page = FakePage(
-        body_text='alert("If a user is logged in already, other users will not be able to '
-        'access the webpage.");'
+        body_text="",
+        html_text='<html><body><script type="text/javascript">alert("If a user is logged '
+        'in already, other users will not be able to access the webpage.");</script></body></html>',
     )
     page.missing.add("input[name=password]")
     with pytest.raises(SessionBlocked) as exc_info:
@@ -160,6 +172,13 @@ def test_login_selector_missing_reports_session_blocked(cred_store: CredentialSt
     assert exc_info.value.taxonomy == "session_blocked"
     assert exc_info.value.details["marker"] == "logged in already"
     assert exc_info.value.details["selector"] == "input[name=password]"
+
+
+def test_session_blocked_marker_in_visible_text(cred_store: CredentialStore) -> None:
+    page = FakePage(body_text="Another user is logged in on this device.")
+    page.missing.add("input[name=password]")
+    with pytest.raises(SessionBlocked, match="active session"):
+        run_login(page, _auth(), cred_store, random.Random(1), 30)  # type: ignore[arg-type]
 
 
 def test_login_selector_missing_without_marker_stays_selector_not_found(
