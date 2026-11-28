@@ -245,10 +245,15 @@ def _execute(
         raise err from exc
     finally:
         watchdog.cancel()
+        # B-50 L1: grab the video source path BEFORE closing — page.video.path() raises
+        # "Event loop is closed" once playwright.stop() ran
+        raw_video = (
+            _video_source(session.page) if (video_out is not None and job.record_video) else None
+        )
         session.close()
         if video_out is not None and job.record_video:
-            # B-50 L1: Playwright finalizes the .webm on context close; move it into artifacts
-            video_out[0] = _finalize_video(session.page, job, settings)
+            # Playwright finalizes the .webm on context close; move it into artifacts
+            video_out[0] = _finalize_video(raw_video, job, settings)
 
 
 def _capture_screenshot(
@@ -294,17 +299,34 @@ def _capture_screenshot(
     return str(path)
 
 
-def _finalize_video(page: Page, job: Job, settings: Settings) -> str | None:
-    """B-50 L1: after context close, move Playwright's .webm to artifacts/<job_id>.webm (0600).
-    Best-effort: never raises, returns None when no video was recorded."""
+def _video_source(page: Page) -> str | None:
+    """B-50: path of the page's video recording, captured while the playwright event loop is
+    still alive (calling page.video.path() after playwright.stop() raises). Best-effort."""
     try:
         video = page.video
         if video is None:
             return None
-        src = Path(video.path())
-        if not src.is_file():
-            return None
+        return str(video.path())
+    except Exception:
+        return None
+
+
+def _finalize_video(src_hint: str | None, job: Job, settings: Settings) -> str | None:
+    """B-50 L1: after context close, move Playwright's .webm to artifacts/<job_id>.webm (0600).
+    Falls back to the newest .webm in the record dir when the hint path is unusable.
+    Best-effort: never raises, returns None when no video was recorded."""
+    try:
         settings.artifact_dir.mkdir(parents=True, exist_ok=True)
+        src = Path(src_hint) if src_hint else None
+        if src is None or not src.is_file():
+            tmp_dir = settings.artifact_dir / ".video-tmp"
+            if tmp_dir.is_dir():
+                candidates = sorted(
+                    tmp_dir.glob("*.webm"), key=lambda p: p.stat().st_mtime, reverse=True
+                )
+                src = candidates[0] if candidates else None
+        if src is None or not src.is_file():
+            return None
         safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
         dst = settings.artifact_dir / f"{safe_id}.webm"
         shutil.move(str(src), str(dst))

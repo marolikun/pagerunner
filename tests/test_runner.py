@@ -327,13 +327,18 @@ def test_capture_screenshot_element_passes_mask(settings: Settings) -> None:
 
 
 def _video_stub_session(
-    monkeypatch: pytest.MonkeyPatch, settings: Settings, tmp_webm: Path
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Settings,
+    tmp_webm: Path,
+    *,
+    path_raises: bool = False,
 ) -> None:
-
     import pagerunner.runner as runner_mod
 
     class _FakeVideo:
         def path(self) -> str:
+            if path_raises:
+                raise RuntimeError("Event loop is closed!")  # real post-stop failure mode
             return str(tmp_webm)
 
     class _FakePage:
@@ -354,7 +359,8 @@ def _video_stub_session(
             self.closed = False
 
         def close(self) -> None:
-            # Playwright finalizes the video file on context close
+            # Playwright finalizes the video file on context close (into record_video_dir)
+            tmp_webm.parent.mkdir(parents=True, exist_ok=True)
             tmp_webm.write_bytes(b"webm-bytes")
             self.closed = True
 
@@ -379,7 +385,7 @@ def test_record_video_success_result_carries_webm_artifact(
     import os
     import stat
 
-    tmp_webm = tmp_path / "raw.webm"
+    tmp_webm = settings.artifact_dir / ".video-tmp" / "raw.webm"
     _video_stub_session(monkeypatch, settings, tmp_webm)
     raw = _job(job_id="vid-0001", record_video=True)
     result = run_job(raw, settings, store=store, rng=rng)
@@ -400,7 +406,7 @@ def test_record_video_off_by_default(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    tmp_webm = tmp_path / "raw.webm"
+    tmp_webm = settings.artifact_dir / ".video-tmp" / "raw.webm"
     _video_stub_session(monkeypatch, settings, tmp_webm)
     result = run_job(_job(job_id="vid-0002"), settings, store=store, rng=rng)
     assert result.status == "success"
@@ -417,7 +423,7 @@ def test_record_video_rides_in_details_on_failure(
     import pagerunner.runner as runner_mod
     from pagerunner.errors import SelectorNotFound
 
-    tmp_webm = tmp_path / "raw.webm"
+    tmp_webm = settings.artifact_dir / ".video-tmp" / "raw.webm"
     _video_stub_session(monkeypatch, settings, tmp_webm)
 
     def boom(*a: object, **k: object) -> None:
@@ -428,3 +434,19 @@ def test_record_video_rides_in_details_on_failure(
     assert result.status == "failed"
     assert result.error is not None
     assert result.error.details.get("video", "").endswith("vid-0003.webm")
+
+
+def test_record_video_falls_back_to_glob_when_path_raises(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    tmp_webm = settings.artifact_dir / ".video-tmp" / "page@deadbeef.webm"
+    _video_stub_session(monkeypatch, settings, tmp_webm, path_raises=True)
+    result = run_job(_job(job_id="vid-0004", record_video=True), settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.video is not None and result.video.endswith("vid-0004.webm")
+    assert Path(result.video).read_bytes() == b"webm-bytes"
+    assert not tmp_webm.exists()  # moved out of the record dir
