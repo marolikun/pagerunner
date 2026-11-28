@@ -146,3 +146,9 @@ curl -X POST http://192.168.0.17/port_set.cgi -d "g_port_state=239" -b <session-
 **Qualitäts-Selbsteinschätzung:** Analyse vollständig (Zielaktion bis HTTP-Ebene
 verifiziert), keine Änderung am Produktivsystem, Restrisiko Semantik-Annahme ~3 %
 (bewusst nicht getestet, da Fehlerfall Uplink-Verlust).
+
+## 9. Live-Verifikation nach B-57 (2026-11-28, ~08:45 UTC)
+
+Mit den Frame-Steps aus B-57 (PR #96) ist die Aufgabe am echten Switch durchgelaufen: Job `switch-port5-0003` (browse, auth `switch_17` password-only + `logout_url: /logoff.htm` + `isolate_session: true`) mit Steps: Menü-Klick `a[href='link.html']` in frame `left` → `wait_for_selector`/`click` auf `div.flipsw:has(#port_set4)` in frame `main` (die Checkbox selbst ist per CSS unsichtbar — sichtbarer Klick-Target ist das `div.flipsw`) → Apply `form[action='port_set.cgi'] input.button` in frame `main` → Reload → extract + screenshot.
+
+Ergebnis: `status: success`, `session_released: "true"`, `final_url: http://192.168.0.17/logoff.htm`, Screenshot `artifacts/switch-port5-0003.png`; Verifikation im extract-Artefakt: `id="port_set4" value="0"`, alle anderen Ports `value="1"` (Uplink Port 1 unberührt). Port 5 ist damit deaktiviert — ohne Raw-POST, rein über die UI.
