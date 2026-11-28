@@ -7,7 +7,7 @@ import time
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Frame, Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from ...errors import (
@@ -177,8 +177,10 @@ def _fill_field(
     job: Job | None = None,
     host: str | None = None,
     site_profiles: SiteProfileStore | None = None,
+    frame: Frame | None = None,
 ) -> None:
-    locator = page.locator(field.selector)
+    # B-57: with a frame target the field lives in that frame, not the main frame
+    locator = (frame if frame is not None else page).locator(field.selector)
     try:
         locator.wait_for(state="visible", timeout=min(timeout_s, _FIELD_WAIT_S) * 1000)
     except PlaywrightTimeoutError as exc:

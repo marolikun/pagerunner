@@ -85,7 +85,13 @@ inbound ports, LLM at runtime.
   jobs — every job must be verifiable (browse jobs verify per step; the signals are
   optional there).
 
-### Browse jobs (`type: "browse"`, B-37)
+### Browse jobs (`type: "browse"`, B-37; B-57 frame steps)
+
+- B-57 (F-08): steps may target a frame via `step.frame` (name / index / URL substring) —
+  `click`/`check`/`fill`/`wait_for_selector`/`wait_for_text`/`scroll`/`extract` resolve their
+  locators in that frame (`_resolve_frame` in `executor/steps/browse.py`), so frameset/iframe
+  device UIs (e.g. manageable switches) are fully automatable within one job session;
+  `extract` also supports `offset` beyond the preview cap.
 
 Multi-step navigation (e.g. section → search → article → screenshot). The `steps` list
 runs after navigate → optional `auth` login (C2) → cookie-banner accept; every step is

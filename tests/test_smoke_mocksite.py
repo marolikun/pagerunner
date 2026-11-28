@@ -456,3 +456,57 @@ def test_login_against_session_blocked_page_reports_session_blocked(
     assert result.error.details.get("marker") == "logged in already"
     assert result.error.details.get("session_released") == "unknown"
     assert result.screenshot is not None
+
+
+def test_browse_frame_steps_menu_click_and_extract(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-frames-0001",
+        url=f"{mocksite_base}/frameset.html",
+        steps=[
+            {"action": "click", "selector": "#go", "frame": "left"},
+            {"action": "wait_for_selector", "selector": "#marker", "frame": "main"},
+            {"action": "extract", "what": "text", "selector": "#marker", "frame": "main"},
+            {"action": "screenshot"},
+        ],
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success"
+    extracts = (result.details or {}).get("extracts") or []
+    assert extracts and "Ziel geladen" in extracts[0]["preview"]
+    assert extracts[0]["frame"] == "main"
+
+
+def test_browse_frame_steps_fill_and_submit_in_frame(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-frames-0002",
+        url=f"{mocksite_base}/frameset.html",
+        steps=[
+            {"action": "fill", "selector": "#name", "value_ref": "name", "frame": "main"},
+            {"action": "click", "selector": "#send", "frame": "main"},
+            {"action": "wait_for_text", "text": "Vielen Dank", "frame": "main"},
+            {"action": "extract", "what": "text", "frame": "main", "max_chars": 200},
+            {"action": "screenshot"},
+        ],
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success"
+    extracts = (result.details or {}).get("extracts") or []
+    assert extracts and "Vielen Dank" in extracts[0]["preview"]
