@@ -14,7 +14,7 @@ from pagerunner.session.profile import ProfileStore
 
 MOCKSITE_DIR = Path(__file__).resolve().parent.parent / "mocksite"
 
-SYNTHETIC_VALUES = {
+SYNTHETIC_VALUES: dict[str, object] = {
     "name": "Erika Musterfrau",
     "name_work": "Erika Arbeit",
     "email": "erika@example.invalid",
