@@ -59,6 +59,19 @@ class BrowseStep(BaseModel):
     # with selector set, only that subtree is read. Never carries values (no value_ref).
     what: Literal["text", "html"] | None = None
     max_chars: int | None = Field(default=None, ge=1, le=200_000)
+    # B-57 (F-08): target frame for frame-capable steps — matched against the frame's
+    # name, a numeric index ("0", "1", …) or a substring of the frame URL. None = main
+    # frame. Needed for iframe/frameset device UIs (e.g. manageable switches) where menu,
+    # content and actions live in different frames.
+    frame: str | None = Field(default=None, min_length=1, max_length=256)
+    # B-57: extract offset — start reading at this character (reads past the 1500-char
+    # preview cap of earlier steps via the artifact file on the Pi).
+    offset: int | None = Field(default=None, ge=0, le=200_000)
+
+    # steps that may target a frame (goto/screenshot/press stay page-level)
+    _FRAME_ACTIONS = frozenset(
+        {"click", "check", "fill", "wait_for_selector", "wait_for_text", "scroll", "extract"}
+    )
 
     @model_validator(mode="after")
     def require_step_fields(self) -> Self:
@@ -79,6 +92,10 @@ class BrowseStep(BaseModel):
                 raise ValueError(f"step action {self.action!r} requires {field!r}")
         if self.action == "extract" and self.value_ref is not None:
             raise ValueError("extract takes no value_ref (read-only step, carries no values)")
+        if self.frame is not None and self.action not in self._FRAME_ACTIONS:
+            raise ValueError(f"step action {self.action!r} does not support a frame target")
+        if self.offset is not None and self.action != "extract":
+            raise ValueError("offset is only valid for extract steps")
         return self
 
 

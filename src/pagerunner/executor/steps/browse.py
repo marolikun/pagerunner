@@ -8,7 +8,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Locator, Page
+from playwright.sync_api import Frame, Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from ...errors import (
@@ -88,6 +88,32 @@ def _step_timeout_ms(step: BrowseStep, job: Job) -> int:
     return (step.timeout_s or min(job.timeout_s, _STEP_WAIT_S)) * 1000
 
 
+def _resolve_frame(page: Page, spec: str) -> Frame:
+    """B-57 (F-08): resolve a frame spec — numeric index ("0", "1", …), frame name, or a
+    substring of the frame URL. Device UIs built as framesets (e.g. manageable switches)
+    keep menu/content/actions in different frames; steps target them via `step.frame`."""
+    frames = page.frames
+    if spec.isdigit():
+        index = int(spec)
+        if 0 <= index < len(frames):
+            return frames[index]
+    for frame in frames:
+        if frame.name == spec:
+            return frame
+    for frame in frames:
+        if spec in (frame.url or ""):
+            return frame
+    listing = [(f.name, f.url) for f in frames]
+    raise SelectorNotFound(f"frame not found: {spec!r} (available frames: {listing})")
+
+
+def _step_frame(page: Page, step: BrowseStep) -> Frame | None:
+    """B-57: the step's target frame, or None for the main frame."""
+    if step.frame is None:
+        return None
+    return _resolve_frame(page, step.frame)
+
+
 def _required(step: BrowseStep, field: str) -> str:
     value: str | None = getattr(step, field)
     if value is None:  # guaranteed present by BrowseStep validation
@@ -95,15 +121,20 @@ def _required(step: BrowseStep, field: str) -> str:
     return value
 
 
-def _wait_visible(page: Page, step: BrowseStep, job: Job) -> Locator:
+def _wait_visible(page: Page, step: BrowseStep, job: Job, frame: Frame | None = None) -> Locator:
     selector = _required(step, "selector")
     # B-41: resolve to the first *visible* match — a strict-mode multi-match must not fail
     # the step ("Anmelden" can match several nodes); zero visible matches -> SelectorNotFound
-    locator = page.locator(selector).filter(visible=True).first
+    # B-57: with step.frame set, the locator lives in that frame, not the main frame
+    source = frame if frame is not None else page
+    locator = source.locator(selector).filter(visible=True).first
     try:
         locator.wait_for(state="visible", timeout=_step_timeout_ms(step, job))
     except PlaywrightTimeoutError as exc:
-        raise SelectorNotFound(f"step {step.action}: selector not found: {selector}") from exc
+        target = f"frame {step.frame!r}" if step.frame else "main frame"
+        raise SelectorNotFound(
+            f"step {step.action}: selector not found in {target}: {selector}"
+        ) from exc
     return locator
 
 
@@ -130,15 +161,19 @@ def _extract(
     index: int,
     extracts: list[dict[str, Any]],
     artifact_dir: Path | None,
+    frame: Frame | None = None,
 ) -> None:
     """B-40: read back page (or subtree, when step.selector is set) text/HTML.
 
-    The full clamped content is appended to ``<artifact_dir>/<job_id>.extract.txt`` on the
-    Pi (SFTP-able, like screenshots); the result record carries only a short preview, so
-    the cloud queue/chat stay small.
+    B-57: with step.frame set, the read happens inside that frame; step.offset starts the
+    read at a character offset (the preview stays capped, the artifact file on the Pi
+    carries the full clamped text). The full clamped content is appended to
+    ``<artifact_dir>/<job_id>.extract.txt`` on the Pi (SFTP-able, like screenshots); the
+    result record carries only a short preview, so the cloud queue/chat stay small.
     """
     what = step.what or "text"
     max_chars = step.max_chars or _EXTRACT_DEFAULT_MAX_CHARS
+    offset = step.offset or 0
     # every DOM read gets the step timeout: a hanging read (e.g. inner_html on a form with
     # embedded iframes, seen live on signin.auth.welt.de 2026-11-27) must fail fast with a
     # clear taxonomy instead of hanging until the watchdog kills the browser (B-42)
@@ -146,7 +181,7 @@ def _extract(
 
     def _read() -> str:
         if step.selector:
-            locator = _wait_visible(page, step, job)
+            locator = _wait_visible(page, step, job, frame)
             return (
                 locator.inner_text(timeout=timeout_ms)
                 if what == "text"
@@ -154,11 +189,12 @@ def _extract(
             )
         # Page.inner_text needs a selector in Playwright's API — "body" = whole visible
         # text; Page.content() has no timeout param, so whole-page html reads via the
-        # <html> element locator, which supports one
+        # <html> element locator, which supports one. B-57: same inside a target frame.
+        source = frame if frame is not None else page
         return (
-            page.inner_text("body", timeout=timeout_ms)
+            source.inner_text("body", timeout=timeout_ms)
             if what == "text"
-            else page.locator("html").inner_html(timeout=timeout_ms)
+            else source.locator("html").inner_html(timeout=timeout_ms)
         )
 
     try:
@@ -170,16 +206,19 @@ def _extract(
             content = _read()
     except PlaywrightTimeoutError as exc:
         where = f"selector {step.selector!r}" if step.selector else "whole page"
+        if step.frame:
+            where = f"frame {step.frame!r}, {where}"
         raise PageStructureChanged(f"extract {what!r} timed out on {where}") from exc
     full_chars = len(content)
-    content = content[:max_chars]
+    content = content[offset : offset + max_chars]
     path: str | None = None
     if artifact_dir is not None:
         artifact_dir.mkdir(parents=True, exist_ok=True)
         safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
         file_path = artifact_dir / f"{safe_id}.extract.txt"
         with file_path.open("a", encoding="utf-8") as fh:
-            fh.write(f"--- step {index} what={what} chars={len(content)}/{full_chars} ---\n")
+            header = f"--- step {index} what={what} offset={offset}"
+            fh.write(f"{header} chars={len(content)}/{full_chars} ---\n")
             fh.write(content + "\n")
         # page text/HTML can contain sensitive content (e.g. router config after a C2
         # login) — keep the artifact owner-only, like the vault (values.json 0600)
@@ -190,9 +229,11 @@ def _extract(
             "step": index,
             "what": what,
             "selector": step.selector,
+            "frame": step.frame,
+            "offset": offset,
             "chars": len(content),
             "full_chars": full_chars,
-            "truncated": full_chars > len(content),
+            "truncated": offset + len(content) < full_chars,
             "path": path,
             "preview": content[:_EXTRACT_PREVIEW_CHARS],
         }
@@ -213,14 +254,15 @@ def _run_step(
     artifact_dir: Path | None = None,
 ) -> None:
     logger.info("browse step %d/%d: %s", index, len(job.steps), step.action)
+    frame = _step_frame(page, step)  # B-57: resolve the target frame once per step
     if step.action == "extract":
         if extracts is None:
             raise RunnerError("internal error: extract step without extracts sink")
-        _extract(page, step, job, index, extracts, artifact_dir)
+        _extract(page, step, job, index, extracts, artifact_dir, frame=frame)
     elif step.action == "goto":
         _goto(page, step, job)
     elif step.action == "click":
-        locator = _wait_visible(page, step, job)
+        locator = _wait_visible(page, step, job, frame)
         try:
             # B-41: explicit actionability timeout — an overlay-covered element fails fast
             # with a clear taxonomy instead of hanging/generic error until the watchdog
@@ -230,7 +272,7 @@ def _run_step(
                 f"step click: element not actionable (overlay/disabled?): {step.selector}"
             ) from exc
     elif step.action == "check":
-        locator = _wait_visible(page, step, job)
+        locator = _wait_visible(page, step, job, frame)
         try:
             locator.check(timeout=_step_timeout_ms(step, job))
         except PlaywrightTimeoutError as exc:
@@ -253,20 +295,22 @@ def _run_step(
             job=job,
             host=host,
             site_profiles=site_profiles,
+            frame=frame,
         )
     elif step.action == "wait_for_selector":
-        _wait_visible(page, step, job)
+        _wait_visible(page, step, job, frame)
     elif step.action == "wait_for_text":
         text = _required(step, "text")
+        source = frame if frame is not None else page
         try:
-            page.get_by_text(text, exact=False).first.wait_for(
+            source.get_by_text(text, exact=False).first.wait_for(
                 state="visible", timeout=_step_timeout_ms(step, job)
             )
         except PlaywrightTimeoutError as exc:
             raise PageStructureChanged(f"text not found: {text!r}") from exc
     elif step.action == "scroll":
         if step.selector:
-            _wait_visible(page, step, job).scroll_into_view_if_needed()
+            _wait_visible(page, step, job, frame).scroll_into_view_if_needed()
         else:
             page.mouse.wheel(0, _SCROLL_DELTA)
     elif step.action == "screenshot":

@@ -69,6 +69,13 @@ Step-Aktionen: `goto` (url), `click`, `fill` (selector + `value_ref`), `check`,
 - `what`: `"text"` (sichtbarer Text, `inner_text`) oder `"html"` (`content`/`inner_html`); Pflichtfeld.
 - `selector` optional: ohne = ganze Seite, mit = nur dieser Subtree. Darf **kein `value_ref`** tragen (Read-only).
 - `max_chars` (1–200000, default 20000): clamped den Inhalt.
+- `offset` (nur `extract`, default 0): liest ab diesem Zeichen — für Seiten, deren relevanter
+  Teil jenseits der 1500-Zeichen-Preview liegt (B-57).
+- `frame` (B-57/F-08, nur `click`/`check`/`fill`/`wait_for_selector`/`wait_for_text`/`scroll`/`extract`):
+  Ziel-Frame für Geräte-UIs mit Frameset/iframes (z. B. manageable Switches mit
+  `top`/`left`/`main`). Angabe als Frame-Name (`"main"`), numerischer Index (`"2"`) oder
+  URL-Substring (`"link.html"`); ohne = Hauptframe. Damit sind mehrere Frame-Klicks in
+  **einer** Job-Session möglich (Menü-Klick in `left`, Slider+Apply in `main`).
 - Ablage: voller (geclampter) Inhalt landet als `artifacts/<job_id>.extract.txt` auf dem Pi
   (per SFTP holbar, wie Screenshots); das Result enthält pro Step nur
   `details.extracts[]` mit `step`, `what`, `selector`, `chars`, `full_chars`, `truncated`,
@@ -115,6 +122,34 @@ Router/Switch-Beispiel (Auszug, Passwort-Only + Session-Hygiene):
   },
   "steps": [
     {"action": "extract", "what": "text", "max_chars": 3000},
+    {"action": "screenshot"}
+  ],
+  "timeout_s": 90
+}
+```
+
+Switch/Frameset-Beispiel (DrayTek VigorSwitch, F-08 — Port Statistics in Frame `main`):
+
+```json
+{
+  "job_id": "switch-port-0002",
+  "type": "browse",
+  "url": "http://192.168.0.17",
+  "auth": {
+    "credential_ref": "switch_17",
+    "password_selector": "input[name=password]",
+    "submit_selector": "input.button",
+    "success_url_contains": "/",
+    "logout_url": "/logoff.htm",
+    "isolate_session": true,
+    "mask_selectors": ["input[type=password]"]
+  },
+  "steps": [
+    {"action": "click", "selector": "a[href='link.html']", "frame": "left"},
+    {"action": "wait_for_selector", "selector": "#port_set4", "frame": "main"},
+    {"action": "click", "selector": "div.flipsw:has(#port_set4)", "frame": "main"},
+    {"action": "click", "selector": "input.button", "frame": "main"},
+    {"action": "extract", "what": "text", "frame": "main", "max_chars": 2000},
     {"action": "screenshot"}
   ],
   "timeout_s": 90
