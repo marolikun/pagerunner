@@ -96,14 +96,21 @@ def run_login(
 
 
 def _active_session_marker(page: Page) -> str | None:
-    """B-56: return the matched 'session already active' marker on the current page, if any."""
-    try:
-        text = page.inner_text("body", timeout=3000).lower()
-    except PlaywrightError:
-        return None
-    for marker in _SESSION_BLOCKED_MARKERS:
-        if marker in text:
-            return marker
+    """B-56: return the matched 'session already active' marker on the current page, if any.
+
+    Matched against visible text AND the raw HTML source: single-user device UIs (e.g.
+    GoAhead-based switches) deliver the message inside a <script>alert(...)</script> tag,
+    which inner_text does not see — that is exactly the page from the 2026-11-28 incident.
+    """
+    candidates: list[str] = []
+    with contextlib.suppress(PlaywrightError):
+        candidates.append(page.inner_text("body", timeout=3000).lower())
+    with contextlib.suppress(PlaywrightError):
+        candidates.append(page.locator("html").inner_html(timeout=3000).lower())
+    for text in candidates:
+        for marker in _SESSION_BLOCKED_MARKERS:
+            if marker in text:
+                return marker
     return None
 
 
