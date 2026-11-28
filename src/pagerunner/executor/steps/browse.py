@@ -35,6 +35,8 @@ _SCROLL_DELTA = 400
 # B-40 extract step: read back page/subtree text or HTML without relying on screenshots.
 _EXTRACT_DEFAULT_MAX_CHARS = 20_000
 _EXTRACT_PREVIEW_CHARS = 1_500
+# B-53: wait before the single re-read when a text extract comes back empty (JS-built page)
+_EMPTY_EXTRACT_RETRY_WAIT_MS = 1_500
 
 
 def run_browse(
@@ -141,23 +143,31 @@ def _extract(
     # embedded iframes, seen live on signin.auth.welt.de 2026-11-27) must fail fast with a
     # clear taxonomy instead of hanging until the watchdog kills the browser (B-42)
     timeout_ms = _step_timeout_ms(step, job)
-    try:
+
+    def _read() -> str:
         if step.selector:
             locator = _wait_visible(page, step, job)
-            content = (
+            return (
                 locator.inner_text(timeout=timeout_ms)
                 if what == "text"
                 else locator.inner_html(timeout=timeout_ms)
             )
-        else:
-            # Page.inner_text needs a selector in Playwright's API — "body" = whole visible
-            # text; Page.content() has no timeout param, so whole-page html reads via the
-            # <html> element locator, which supports one
-            content = (
-                page.inner_text("body", timeout=timeout_ms)
-                if what == "text"
-                else page.locator("html").inner_html(timeout=timeout_ms)
-            )
+        # Page.inner_text needs a selector in Playwright's API — "body" = whole visible
+        # text; Page.content() has no timeout param, so whole-page html reads via the
+        # <html> element locator, which supports one
+        return (
+            page.inner_text("body", timeout=timeout_ms)
+            if what == "text"
+            else page.locator("html").inner_html(timeout=timeout_ms)
+        )
+
+    try:
+        content = _read()
+        # B-53: an empty text read right after a login usually means the device is still
+        # building its page via JavaScript — wait briefly and re-read once before giving up
+        if what == "text" and not content.strip():
+            page.wait_for_timeout(_EMPTY_EXTRACT_RETRY_WAIT_MS)
+            content = _read()
     except PlaywrightTimeoutError as exc:
         where = f"selector {step.selector!r}" if step.selector else "whole page"
         raise PageStructureChanged(f"extract {what!r} timed out on {where}") from exc

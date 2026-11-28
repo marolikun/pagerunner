@@ -77,3 +77,11 @@ class RefHostNotAllowed(RunnerError):
 
 class LoginFailed(RunnerError):
     taxonomy = "login_failed"
+
+
+class SessionBlocked(RunnerError):
+    """B-56: the target device serves an "another session is active" page instead of the
+    login form (single-user web UIs, e.g. manageable switches lock out all other access
+    while one session is open) — reported as its own taxonomy, not as a broken selector."""
+
+    taxonomy = "session_blocked"

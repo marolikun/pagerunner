@@ -78,6 +78,48 @@ Step-Aktionen: `goto` (url), `click`, `fill` (selector + `value_ref`), `check`,
 Optionaler `auth`-Block exakt wie heute bei Login-Jobs (B-10): `credential_ref`,
 `username_selector`, `password_selector`, `submit_selector`, `success_text` /
 `success_url_contains`, `mask_selectors` — nur bei C2-Opt-in, sonst `job_rejected`.
+Erweiterungen (B-51..B-56, F-02):
+
+- `username_selector` **optional** (B-52): bei Passwort-Only-Login (z. B. manageable
+  Switches) weglassen — es wird nur das Passwortfeld gefüllt.
+- `success_any_change: true` (B-54): Erfolg = „Seite hat sich nach dem Submit geändert“
+  (URL oder Inhalt) — für Erst-Logins, wenn die Nach-Login-Seite noch nicht bekannt ist.
+  Erfüllt die Pflicht für ein Success-Signal statt `success_text`/`success_url_contains`.
+- `logout_url` / `logout_selector` (B-51): nach dem Job (Erfolg **und** Fehler, sowie
+  best-effort vor dem Watchdog-Kill) Geräte-Session freigeben — wichtig bei Ein-User-Geräten
+  (sonst liefert das Gerät danach nur noch die „already logged in“-Message-Seite, und sogar
+  `/logoff.htm` ist dann nicht erreichbar). Ergebnis im Result: `session_released`
+  (`"true"`/`"false"`/`"unknown"`).
+- `isolate_session: true` (B-51): löscht nach dem Job die Cookies des Job-Hosts aus dem
+  persistenten Profil, damit Profil-Reste ein Ein-User-Gerät nicht blockieren.
+- Nach dem Login kurzer Settle-Wait (B-53); ein `extract`-Step mit 0 Zeichen Text liest
+  nach kurzer Pause einmal erneut (JS-aufgebautes Gerät).
+- Fehlender Login-Selektor + „already logged in“-Marker auf der Seite → Taxonomie
+  `session_blocked` (B-56) statt generischem `selector_not_found`.
+
+Router/Switch-Beispiel (Auszug, Passwort-Only + Session-Hygiene):
+
+```json
+{
+  "job_id": "switch-port-0001",
+  "type": "browse",
+  "url": "http://192.168.0.17",
+  "auth": {
+    "credential_ref": "switch_17",
+    "password_selector": "input[name=password]",
+    "submit_selector": "input.button",
+    "success_url_contains": "/",
+    "logout_url": "/logoff.htm",
+    "isolate_session": true,
+    "mask_selectors": ["input[type=password]"]
+  },
+  "steps": [
+    {"action": "extract", "what": "text", "max_chars": 3000},
+    {"action": "screenshot"}
+  ],
+  "timeout_s": 90
+}
+```
 
 Router-Beispiel (Auszug):
 

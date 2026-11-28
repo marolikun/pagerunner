@@ -1,7 +1,7 @@
 {
   "$defs": {
     "AuthStep": {
-      "description": "Login step (autonomy stage C2). Credentials are referenced, never embedded.\n\nB-49: `credential_ref` may be omitted \u2014 the runner then resolves it from the job\nURL's host via the `site_credentials.json` mapping (longest-suffix, then \"default\");\nan explicit ref always wins. B-46 host scoping applies to the resolved ref.",
+      "description": "Login step (autonomy stage C2). Credentials are referenced, never embedded.\n\nB-49: `credential_ref` may be omitted \u2014 the runner then resolves it from the job\nURL's host via the `site_credentials.json` mapping (longest-suffix, then \"default\");\nan explicit ref always wins. B-46 host scoping applies to the resolved ref.\nB-52: `username_selector` is optional \u2014 password-only devices (e.g. manageable\nswitches) have no username field; omit it and only the password is filled.\nB-54: `success_any_change` accepts \"page changed after submit\" as the success signal\n(for first logins where the post-login page is not yet known).\nB-51: `logout_url`/`logout_selector` release the device session after the job\n(single-user UIs block all other access while a session is open), `isolate_session`\nadditionally drops the host's cookies from the persistent profile. The outcome is\nreported as `session_released` in the result.",
       "properties": {
         "credential_ref": {
           "anyOf": [
@@ -19,10 +19,18 @@
           "title": "Credential Ref"
         },
         "username_selector": {
-          "maxLength": 512,
-          "minLength": 1,
-          "title": "Username Selector",
-          "type": "string"
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Username Selector"
         },
         "password_selector": {
           "maxLength": 512,
@@ -62,6 +70,44 @@
           "default": null,
           "title": "Success Url Contains"
         },
+        "success_any_change": {
+          "default": false,
+          "title": "Success Any Change",
+          "type": "boolean"
+        },
+        "logout_url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logout Url"
+        },
+        "logout_selector": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Logout Selector"
+        },
+        "isolate_session": {
+          "default": false,
+          "title": "Isolate Session",
+          "type": "boolean"
+        },
         "mask_selectors": {
           "items": {
             "type": "string"
@@ -72,7 +118,6 @@
         }
       },
       "required": [
-        "username_selector",
         "password_selector",
         "submit_selector"
       ],

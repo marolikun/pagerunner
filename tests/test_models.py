@@ -110,3 +110,83 @@ def test_viewport_defaults_and_override() -> None:
         {**base, "job_id": "vp-2", "viewport_width": 640, "viewport_height": 400}
     )
     assert (job2.viewport_width, job2.viewport_height) == (640, 400)
+
+
+def test_auth_username_selector_optional_for_password_only_login() -> None:
+    raw = _valid_job_raw()
+    raw["auth"] = {
+        "credential_ref": "switch_17",
+        "password_selector": "input[name=password]",
+        "submit_selector": "input.button",
+        "success_url_contains": "/",
+    }
+    job = Job.model_validate(raw)
+    assert job.auth is not None
+    assert job.auth.username_selector is None
+
+
+def test_auth_success_any_change_counts_as_success_signal() -> None:
+    raw = _valid_job_raw()
+    raw["auth"] = {
+        "credential_ref": "switch_17",
+        "password_selector": "#p",
+        "submit_selector": "#go",
+        "success_any_change": True,
+    }
+    job = Job.model_validate(raw)
+    assert job.auth is not None and job.auth.success_any_change
+
+
+def test_auth_logout_and_isolate_session_fields() -> None:
+    raw = _valid_job_raw()
+    raw["auth"] = {
+        "credential_ref": "switch_17",
+        "password_selector": "#p",
+        "submit_selector": "#go",
+        "success_any_change": True,
+        "logout_url": "/logoff.htm",
+        "logout_selector": "#logout",
+        "isolate_session": True,
+    }
+    job = Job.model_validate(raw)
+    assert job.auth is not None
+    assert job.auth.logout_url == "/logoff.htm"
+    assert job.auth.logout_selector == "#logout"
+    assert job.auth.isolate_session is True
+
+
+def test_credential_ref_with_dots_still_rejected() -> None:
+    from pagerunner.models.job import REF_NAME_PATTERN
+
+    raw = _valid_job_raw()
+    raw["auth"] = {
+        "credential_ref": "192.168.0.17",
+        "password_selector": "#p",
+        "submit_selector": "#go",
+        "success_url_contains": "/",
+    }
+    with pytest.raises(ValidationError):
+        Job.model_validate(raw)
+    assert REF_NAME_PATTERN == r"^[A-Za-z0-9_-]+$"
+
+
+def test_result_session_released_field() -> None:
+    result = Result.model_validate(
+        {
+            "job_id": "j-1",
+            "status": "success",
+            "started_at": "2026-11-28T05:00:00+00:00",
+            "finished_at": "2026-11-28T05:00:14+00:00",
+            "session_released": "true",
+        }
+    )
+    assert result.session_released == "true"
+    plain = Result.model_validate(
+        {
+            "job_id": "j-2",
+            "status": "success",
+            "started_at": "2026-11-28T05:00:00+00:00",
+            "finished_at": "2026-11-28T05:00:14+00:00",
+        }
+    )
+    assert plain.session_released is None

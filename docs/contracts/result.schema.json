@@ -124,6 +124,23 @@
       ],
       "default": null,
       "title": "Details"
+    },
+    "session_released": {
+      "anyOf": [
+        {
+          "enum": [
+            "true",
+            "false",
+            "unknown"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Session Released"
     }
   },
   "required": [

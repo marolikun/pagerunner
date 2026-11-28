@@ -180,3 +180,34 @@ def test_sitecredential_set_list_delete(
     capsys.readouterr()  # clear delete output
     assert main(["sitecredential", "list"]) == 0
     assert "default" not in capsys.readouterr().out
+
+
+def test_credentials_set_rejects_dotted_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store_path = tmp_path / "c.enc"
+    monkeypatch.setenv("PAGE_RUNNER_CREDENTIALS_STORE", str(store_path))
+    monkeypatch.setattr("builtins.input", lambda prompt="": "admin")
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "pw-123")
+    # B-55: same pattern as the job schema — a dotted ref is storable nowhere usable
+    assert main(["credentials", "set", "192.168.0.17"]) == 2
+    assert "invalid ref" in capsys.readouterr().err
+    assert CredentialStore(store_path).list_refs() == []
+
+
+def test_profile_set_rejects_dotted_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(tmp_path / "profile"))
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "secret")
+    assert main(["profile", "set", "192.168.0.17"]) == 2
+    assert "invalid ref" in capsys.readouterr().err
+
+
+def test_sitecredential_set_rejects_dotted_ref(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(tmp_path / "profile"))
+    assert main(["sitecredential", "set", "192.168.0.17", "192.168.0.17"]) == 2
+    assert "invalid ref" in capsys.readouterr().err
+    assert main(["sitecredential", "set", "192.168.0.17", "switch_17"]) == 0

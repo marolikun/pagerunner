@@ -132,3 +132,18 @@ def test_screenshot_job_still_blocked_for_banking() -> None:
 def test_screenshot_job_plain_http_rejected_for_public_host() -> None:
     with pytest.raises(JobRejected):
         validate_job({"job_id": "shot-11", "type": "screenshot", "url": "http://example.com"})
+
+
+def test_auth_block_accepts_success_any_change_without_text_or_url() -> None:
+    raw = _auth_job()
+    raw["auth"].pop("success_url_contains")
+    raw["auth"]["success_any_change"] = True
+    job = validate_job(raw, allow_login=True)
+    assert job.auth is not None and job.auth.success_any_change
+
+
+def test_auth_block_still_rejected_without_any_success_signal() -> None:
+    raw = _auth_job()
+    raw["auth"].pop("success_url_contains")
+    with pytest.raises(JobRejected):
+        validate_job(raw, allow_login=True)

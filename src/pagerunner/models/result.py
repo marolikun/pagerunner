@@ -29,6 +29,10 @@ class Result(BaseModel):
     # full clamped text lives in the artifact file on the Pi, never in the cloud queue beyond
     # the preview. None when the job had no extract step.
     details: dict[str, Any] | None = None
+    # B-51: outcome of the post-auth session release on the device ("true" = logout ran /
+    # cookies dropped, "false" = configured but failed, "unknown" = nothing configured or
+    # browser already dead, e.g. watchdog kill). None for jobs without an auth block.
+    session_released: Literal["true", "false", "unknown"] | None = None
 
     @property
     def duration_s(self) -> float:
