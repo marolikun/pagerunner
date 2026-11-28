@@ -4,6 +4,24 @@ Prioritized discussion basis. Status values: `done`, `next`, `planned`, `parked`
 Priorities: P0 = needed for the current milestone to be trustworthy, P1 = next
 milestone, P2 = later, P3 = idea/parked.
 
+Two levels: discussion happens on **feature level (F-xx)** — the thematic bundles in
+the feature view below. The B-xx tables further down remain the detailed work-package
+register; their IDs are stable and are referenced from `docs/` (architecture,
+browse-jobs, …) and PR titles, so they are never renumbered. A feature's status = the
+status of its open packages.
+
+## Feature-Sicht (thematische Bündelung)
+
+| ID | Feature | Zielbild (nutzerzentriert) | Umfasst | Priority | Status |
+| --- | --- | --- | --- | --- | --- |
+| F-01 | Kern-Runner & Verträge | Outbound-only runner on the Pi: contracts, validation, watchdog, result outbox, service live | B-01, B-02, B-03, B-11, B-12 | P0 | done |
+| F-02 | Login & Credentials (Stage C2) auf LAN-Geräten | Sicherer lokaler Vault, Host-Scoping, Credential-Auto-Resolution nach Host; **offen:** zuverlässige Login-Sessions auf Ein-User-Geräten (Session-Hygiene nach auth-Jobs, Passwort-Only-Login, `session_blocked`-Erkennung) | done: B-10, B-13, B-46, B-49; offen: B-51, B-52, B-53, B-54, B-55, B-56 | P1 | B-51..B-56 planned (B-51 live aufgetreten 2026-11-28, s. [incident-2026-11-28-switch-lockout.md](incident-2026-11-28-switch-lockout.md)) |
+| F-03 | Intake & Orchestration | Chat-Intake via Studio-Connector, lokaler Orchestrator als Bridge, Webhook-Intake (Slack/E-Mail) als Phase 3 | B-28, B-29, B-31, B-33, B-34 | P0 | done (Webhook-Phase depriorisiert, technisch möglich) |
+| F-04 | Browse & agent-gesteuerte „Aufgaben“ | browse-Step-Listen mit extract/Screenshot/Video, Overlay-Auto-Accept, robuste Fehlerpfade; **offen:** geführter „Aufgabe“-Loop (Agent iteriert Schritt für Schritt, kein Submit ohne explizite Freigabe) | done: B-20, B-30, B-32, B-35, B-37, B-39, B-40, B-41, B-42, B-43, B-50; offen: B-48 | P2 | B-48 planned |
+| F-05 | Betrieb & Observability auf dem Pi | Artefakte rotieren (Retention), Job-History bequem nachschlagen, Backup des persistenten Profils, Politeness-Limits | B-44, B-45, B-47 planned; B-27 parked | P2 | planned/parked |
+| F-06 | Sicherheit & Public Release | TPM2-Sealing des Vault-Keys, optionales OS-Keyring-Backend, Repo public-fähig machen | B-23, B-24 planned; B-25 parked | P2 | planned/parked |
+| F-07 | Skalierung & Resilienz | Parallelität > 1 mit isolierten Browser-Kontexten, Monitor-Jobtyp, Bot-Detection-Resilienz (früh erkennen, sauber abbrechen, nie loopen), Bild-Captcha nur unter strikten Limits | B-21, B-22, B-36 planned; B-26 parked | P2 | planned/parked |
+
 ## Done
 
 | ID | Priority | Item | Status |
