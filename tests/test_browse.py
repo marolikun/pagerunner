@@ -106,7 +106,7 @@ def test_browse_auth_needs_success_signal() -> None:
         "password_selector": "#p",
         "submit_selector": "#l",
     }
-    with pytest.raises(ValidationError, match="success_text or success_url_contains"):
+    with pytest.raises(ValidationError, match="success_any_change"):
         Job.model_validate(_browse_job(auth=auth))
     job = Job.model_validate(_browse_job(auth={**auth, "success_url_contains": "home"}))
     assert job.auth is not None

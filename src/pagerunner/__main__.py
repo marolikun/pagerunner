@@ -4,6 +4,7 @@ import argparse
 import getpass
 import json
 import logging
+import re
 import signal
 import sys
 import threading
@@ -18,6 +19,7 @@ from .errors import RunnerError
 from .health import HealthServer, HealthState
 from .inbound.poller import JobPoller
 from .logging_config import configure_logging
+from .models.job import REF_NAME_PATTERN
 from .models.result import Result
 from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
@@ -28,6 +30,21 @@ from .session.site_profiles import SiteProfileStore
 from .session.state import ProcessedJobs
 
 logger = logging.getLogger("pagerunner")
+
+
+def _check_ref_name(ref: str) -> bool:
+    """B-55: refs must match the same pattern as the job schema (REF_NAME_PATTERN), so a
+    ref stored via the CLI can always be referenced from a job (e.g. "192.168.0.17" with
+    dots is rejected here instead of being storable but unusable)."""
+    return re.fullmatch(REF_NAME_PATTERN, ref) is not None
+
+
+def _reject_invalid_ref(ref: str) -> int:
+    print(
+        f"invalid ref {ref!r}: must match {REF_NAME_PATTERN} (same rule as the job schema)",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -118,6 +135,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _handle_credentials(args: argparse.Namespace, settings: Settings) -> int:
+    if args.action in ("set", "delete") and not _check_ref_name(args.ref):
+        return _reject_invalid_ref(args.ref)
     store = CredentialStore(settings.credentials_store)
     if args.action == "list":
         for ref in store.list_refs():
@@ -145,6 +164,8 @@ def _handle_credentials(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _handle_profile(args: argparse.Namespace, settings: Settings) -> int:
+    if args.action in ("set", "delete") and not _check_ref_name(args.ref):
+        return _reject_invalid_ref(args.ref)
     store = ProfileStore(settings.profile_dir)
     if args.action == "list":
         for ref in store.list_refs():
@@ -183,6 +204,8 @@ def _handle_siteprofile(args: argparse.Namespace, settings: Settings) -> int:
                     print(f"{profile} {host} {logical} -> {ref}")
         return 0
     if args.action == "set":
+        if not _check_ref_name(args.ref):
+            return _reject_invalid_ref(args.ref)
         store.set_mapping(args.profile, args.host, args.logical, args.ref)
         print(f"mapped {args.profile}/{args.host}: {args.logical} -> {args.ref} (names only)")
         return 0
@@ -206,6 +229,8 @@ def _handle_sitecredential(args: argparse.Namespace, settings: Settings) -> int:
             print(f"{host} -> {mapping[host]}")
         return 0
     if args.action == "set":
+        if not _check_ref_name(args.ref):
+            return _reject_invalid_ref(args.ref)
         store.set_mapping(args.host, args.ref)
         print(f"mapped {args.host} -> {args.ref} (names only)")
         return 0

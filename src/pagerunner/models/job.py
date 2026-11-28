@@ -4,6 +4,11 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, HttpUrl, model_validator
 
+# B-55: one name pattern for all refs (job_id, profile, credential_ref) — the CLI
+# (`pagerunner credentials/profile set …`) enforces the same pattern, so a ref stored
+# locally can always be referenced from a job (no dots, e.g. "192.168.0.17" is invalid).
+REF_NAME_PATTERN = r"^[A-Za-z0-9_-]+$"
+
 
 class FormField(BaseModel):
     selector: str = Field(min_length=1, max_length=512)
@@ -83,28 +88,40 @@ class AuthStep(BaseModel):
     B-49: `credential_ref` may be omitted — the runner then resolves it from the job
     URL's host via the `site_credentials.json` mapping (longest-suffix, then "default");
     an explicit ref always wins. B-46 host scoping applies to the resolved ref.
+    B-52: `username_selector` is optional — password-only devices (e.g. manageable
+    switches) have no username field; omit it and only the password is filled.
+    B-54: `success_any_change` accepts "page changed after submit" as the success signal
+    (for first logins where the post-login page is not yet known).
+    B-51: `logout_url`/`logout_selector` release the device session after the job
+    (single-user UIs block all other access while a session is open), `isolate_session`
+    additionally drops the host's cookies from the persistent profile. The outcome is
+    reported as `session_released` in the result.
     """
 
     credential_ref: str | None = Field(
-        default=None, min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"
+        default=None, min_length=1, max_length=128, pattern=REF_NAME_PATTERN
     )
-    username_selector: str = Field(min_length=1, max_length=512)
+    username_selector: str | None = Field(default=None, min_length=1, max_length=512)
     password_selector: str = Field(min_length=1, max_length=512)
     submit_selector: str = Field(min_length=1, max_length=512)
     success_text: str | None = Field(default=None, max_length=512)
     success_url_contains: str | None = Field(default=None, max_length=512)
+    success_any_change: bool = False
+    logout_url: str | None = Field(default=None, min_length=1, max_length=2048)
+    logout_selector: str | None = Field(default=None, min_length=1, max_length=512)
+    isolate_session: bool = False
     mask_selectors: list[str] = Field(default_factory=list, max_length=20)
 
 
 class Job(BaseModel):
     """Validated inbound job envelope. Values are referenced, never embedded."""
 
-    job_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    job_id: str = Field(min_length=1, max_length=64, pattern=REF_NAME_PATTERN)
     type: Literal["form_submit", "screenshot", "browse"] = "form_submit"
     url: HttpUrl
     # Optional site profile (B-30): name of a mapping in site_profiles.json on the Pi.
     # Resolves logical value_refs per host of this job's URL — names only, never values.
-    profile: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    profile: str | None = Field(default=None, max_length=64, pattern=REF_NAME_PATTERN)
     auth: AuthStep | None = None
     cookie_banner_selector: str | None = Field(default=None, max_length=512)
     # Default on: accept-all cookie banners are clicked automatically via a built-in
@@ -137,6 +154,11 @@ class Job(BaseModel):
     viewport_width: int = Field(default=1280, ge=320, le=3840)
     viewport_height: int = Field(default=800, ge=240, le=2160)
 
+    @staticmethod
+    def _auth_has_success_signal(auth: AuthStep) -> bool:
+        # B-54: success_any_change is an alternative success signal for the auth block
+        return bool(auth.success_text or auth.success_url_contains or auth.success_any_change)
+
     @model_validator(mode="after")
     def require_action_and_signal(self) -> Self:
         if self.type == "screenshot":
@@ -157,18 +179,21 @@ class Job(BaseModel):
                 raise ValueError(
                     "browse jobs must not define fields/submit_selector/captcha; use steps"
                 )
-            if self.auth is not None and not (
-                self.auth.success_text or self.auth.success_url_contains
-            ):
-                raise ValueError("auth block must define success_text or success_url_contains")
+            if self.auth is not None and not self._auth_has_success_signal(self.auth):
+                raise ValueError(
+                    "auth block must define success_text, success_url_contains "
+                    "or success_any_change"
+                )
             return self
         if self.steps:
             raise ValueError("form_submit jobs must not define steps; use type browse")
         has_form_steps = bool(self.fields) and self.submit_selector is not None
         if self.auth is None and not has_form_steps:
             raise ValueError("job needs an auth block or fields + submit_selector")
-        if self.auth is not None and not (self.auth.success_text or self.auth.success_url_contains):
-            raise ValueError("auth block must define success_text or success_url_contains")
+        if self.auth is not None and not self._auth_has_success_signal(self.auth):
+            raise ValueError(
+                "auth block must define success_text, success_url_contains " "or success_any_change"
+            )
         if not self.success_text and not self.success_url_contains:
             raise ValueError("job must define success_text or success_url_contains")
         return self

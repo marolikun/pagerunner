@@ -386,3 +386,73 @@ def test_browse_screenshot_selector_falls_back_to_page_when_missing(
     assert shot.is_file()
     width, _height = _png_size(shot)
     assert width == 1280  # full page/viewport screenshot as fallback
+
+
+def test_browse_auth_password_only_logout_releases_session(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    credentials = CredentialStore(settings.credentials_store)
+    credentials.set("mock_admin", "mock-user", "mock-pass-123")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-auth-logout",
+        url=f"{mocksite_base}/login.html",
+        steps=[{"action": "screenshot"}],
+        auth={
+            "credential_ref": "mock_admin",
+            # B-52: no username_selector — password-only login
+            "password_selector": "#password",
+            "submit_selector": "#login-submit",
+            "success_url_contains": "dashboard.html",
+            "mask_selectors": ["#password"],
+            # B-51: release the device session after the job
+            "logout_url": "/logoff.html",
+            "isolate_session": True,
+        },
+        success_url_contains="dashboard.html",
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success"
+    assert result.error is None
+    assert result.screenshot is not None
+    assert result.session_released == "true"
+    # logout navigated away after the evidence screenshot
+    assert result.final_url is not None and result.final_url.endswith("/logoff.html")
+
+
+def test_login_against_session_blocked_page_reports_session_blocked(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    credentials = CredentialStore(settings.credentials_store)
+    credentials.set("mock_admin", "mock-user", "mock-pass-123")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-session-blocked",
+        url=f"{mocksite_base}/blocked.html",
+        steps=[{"action": "screenshot"}],
+        auth={
+            "credential_ref": "mock_admin",
+            "password_selector": "#password",
+            "submit_selector": "#login-submit",
+            "success_any_change": True,
+        },
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "session_blocked"
+    assert result.error.details.get("marker") == "logged in already"
+    assert result.error.details.get("session_released") == "unknown"
+    assert result.screenshot is not None

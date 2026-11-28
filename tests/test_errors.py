@@ -14,6 +14,7 @@ from pagerunner.errors import (
     RunnerError,
     RunnerTimeout,
     SelectorNotFound,
+    SessionBlocked,
     StageBRequired,
 )
 
@@ -29,6 +30,7 @@ CASES = [
     (ProfileValueMissing, "profile_value_missing"),
     (CredentialMissing, "credential_missing"),
     (LoginFailed, "login_failed"),
+    (SessionBlocked, "session_blocked"),
 ]
 
 

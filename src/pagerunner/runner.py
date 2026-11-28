@@ -23,6 +23,7 @@ from .executor.overlays import OverlayLibrary
 from .executor.steps.browse import run_browse
 from .executor.steps.form_submit import run_form_submit
 from .executor.steps.screenshot import run_screenshot
+from .executor.steps.session import release_device_session
 from .inbound.validator import enforce_ref_host_scoping, resolve_auth_ref, validate_job
 from .models.job import Job
 from .models.result import ErrorPayload, Result
@@ -55,10 +56,13 @@ _ELEMENT_SCREENSHOT_WAIT_CAP_MS = 10_000
 class _Watchdog:
     """Timer that hard-kills the browser session when the deadline passes."""
 
-    def __init__(self, session: BrowserSession, deadline_s: float) -> None:
+    def __init__(self, session: BrowserSession, deadline_s: float, job: Job | None = None) -> None:
         self._session = session
         self._deadline_s = deadline_s
+        self._job = job
         self.fired = threading.Event()
+        # B-51: outcome of the best-effort device logout attempted before the hard kill
+        self.logout_outcome: str | None = None
         self._timer = threading.Timer(deadline_s, self._fire)
 
     def start(self) -> None:
@@ -69,6 +73,13 @@ class _Watchdog:
 
     def _fire(self) -> None:
         self.fired.set()
+        if self._job is not None and self._job.auth is not None:
+            # B-51: best-effort logout BEFORE the kill — after SIGKILL the page is gone
+            # and a single-user device would stay locked until its own session timeout
+            with contextlib.suppress(Exception):
+                self.logout_outcome = release_device_session(
+                    self._session.page, self._session.context, self._job
+                )
         try:
             killed = self._session.kill()
         except Exception:
@@ -115,7 +126,7 @@ def run_job(
                 site_profiles=SiteProfileStore(settings.profile_dir),
             )
             active_rng = rng if rng is not None else random.Random()
-            final_url, screenshot, extracts = _execute(
+            final_url, screenshot, extracts, session_released = _execute(
                 job, settings, active_store, active_rng, video_out=video_out
             )
             return Result(
@@ -127,6 +138,7 @@ def run_job(
                 started_at=started_at,
                 finished_at=datetime.now(UTC),
                 details={"extracts": extracts} if extracts else None,
+                session_released=session_released,
             )
         except RunnerError as exc:
             if exc.taxonomy not in _RETRYABLE_TAXONOMIES or attempt == _MAX_ATTEMPTS:
@@ -153,6 +165,17 @@ def _report_url(url: str | None) -> str | None:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, "", parts.fragment))
 
 
+def _release_session(job: Job, session: BrowserSession) -> str | None:
+    """B-51: after an auth job, release the device session (logout_url/logout_selector +
+    optional cookie drop) so a single-user device is not locked by a leftover session.
+    None for jobs without an auth block. Best-effort, never raises."""
+    if job.auth is None:
+        return None
+    with contextlib.suppress(Exception):
+        return release_device_session(session.page, session.context, job)
+    return "unknown"
+
+
 def _execute(
     job: Job,
     settings: Settings,
@@ -160,7 +183,7 @@ def _execute(
     rng: random.Random,
     *,
     video_out: list[str | None] | None = None,
-) -> tuple[str | None, str | None, list[dict[str, Any]]]:
+) -> tuple[str | None, str | None, list[dict[str, Any]], str | None]:
     credentials = CredentialStore(settings.credentials_store) if job.auth is not None else None
     extracts: list[dict[str, Any]] = []
     try:
@@ -174,7 +197,9 @@ def _execute(
     mask_selectors = job.auth.mask_selectors if job.auth is not None else []
     library = OverlayLibrary.from_settings(settings)
     site_profiles = SiteProfileStore(settings.profile_dir)
-    watchdog = _Watchdog(session, job.timeout_s + _WATCHDOG_GRACE_S)
+    watchdog = _Watchdog(
+        session, job.timeout_s + _WATCHDOG_GRACE_S, job=job
+    )  # B-51: job for pre-kill logout
     watchdog.start()
     try:
         if job.type == "screenshot":
@@ -204,10 +229,20 @@ def _execute(
         screenshot = _capture_screenshot(
             session.page, settings, job, mask_selectors, timeout_ms=_SCREENSHOT_TIMEOUT_MS
         )
-        return _report_url(session.page.url), screenshot, extracts
+        # B-51: release the device session AFTER the evidence screenshot (logout navigates
+        # away) and report the outcome in the result
+        session_released = _release_session(job, session)
+        return _report_url(session.page.url), screenshot, extracts, session_released
     except RunnerError as exc:
         if extracts:
             exc.details["extracts"] = extracts
+        if job.auth is not None:
+            # B-51: also release on failure — a half-open device session would block the
+            # next job; after a watchdog kill the pre-kill logout outcome is used
+            if watchdog.fired.is_set():
+                exc.details["session_released"] = watchdog.logout_outcome or "unknown"
+            else:
+                exc.details["session_released"] = _release_session(job, session)
         # B-42 bugfix: threading.Event is always truthy as an object — must use is_set(),
         # otherwise EVERY error was remapped to `timeout` (and spuriously retried) even
         # when the watchdog never fired
@@ -242,6 +277,12 @@ def _execute(
             err = RunnerError(f"browser error: {exc}")
         if extracts:
             err.details["extracts"] = extracts
+        if job.auth is not None:
+            # B-51: failure path — report the session-release outcome alongside the error
+            if watchdog.fired.is_set():
+                err.details["session_released"] = watchdog.logout_outcome or "unknown"
+            else:
+                err.details["session_released"] = _release_session(job, session)
         raise err from exc
     finally:
         watchdog.cancel()
