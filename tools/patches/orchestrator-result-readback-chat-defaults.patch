@@ -1,0 +1,29 @@
+diff --git a/apps/api/src/api/routers/api/intake/results/[job_id]/route.py b/apps/api/src/api/routers/api/intake/results/[job_id]/route.py
+index 6e51d7c..eb638bc 100644
+--- a/apps/api/src/api/routers/api/intake/results/[job_id]/route.py
++++ b/apps/api/src/api/routers/api/intake/results/[job_id]/route.py
+@@ -9,9 +9,10 @@ Query params for large screenshots (HTTP tool responses get truncated, so big im
+ fetched in base64 slices):
+
+ - ``screenshot=false`` — omit the screenshot entirely (result JSON only).
+-- ``part=N`` with ``part_size=S`` (default 3500) — return slice N of the base64 screenshot
+-  plus ``screenshot_parts`` (total slice count). Without ``part``, the whole base64 is
+-  returned in one field.
++- ``part=N`` with ``part_size=S`` (chat-safe defaults: ``part=0``, ``part_size=800``) —
++  return slice N of the base64 screenshot plus ``screenshot_parts`` (total slice count).
++  Whole base64 in one field only via explicit ``part=-1`` (raw API; connector-gateway
++  responses over ~2.4 KB get truncated and the last field is cut first).
+ """
+
+ import base64
+@@ -36,8 +37,8 @@ def _content_type(data: bytes) -> str:
+ async def get_result(
+     job_id: str,
+     screenshot: bool = True,
+-    part: int = -1,
+-    part_size: int = 3500,
++    part: int = 0,
++    part_size: int = 800,
+ ) -> dict[str, Any]:
+     row = await get_latest(job_id)
+     if row is None:

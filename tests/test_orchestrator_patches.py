@@ -206,3 +206,46 @@ def test_chunked_readback_patch_extends_result_route() -> None:
     params = [p["name"] for p in spec["paths"]["/api/intake/results/{job_id}"]["get"]["parameters"]]
     # B-39: the long-poll wait_s param must stay in the connector spec
     assert {"job_id", "screenshot", "part", "part_size", "wait_s"} <= set(params)
+
+
+CHUNKED_PATCH = PATCHES / "orchestrator-result-readback-chunked.patch"
+CHAT_DEFAULTS_PATCH = PATCHES / "orchestrator-result-readback-chat-defaults.patch"
+ROUTE_INCLUDE = "apps/api/src/api/routers/api/intake/results/[[]job_id[]]/route.py"
+
+
+def test_chat_defaults_patch_flips_readback_defaults_to_chat_safe() -> None:
+    # B-58 Nachtrag 2: a plain screenshot=true call must survive the ~2.4 KB gateway
+    # truncation, so the server defaults become part=0 / part_size=800 (whole image only
+    # via explicit part=-1).
+    text = CHAT_DEFAULTS_PATCH.read_text(encoding="utf-8")
+    assert "-    part: int = -1," in text and "+    part: int = 0," in text
+    assert "-    part_size: int = 3500," in text and "+    part_size: int = 800," in text
+
+
+def test_chat_defaults_patch_applies_on_top_of_readback_patches(tmp_path: Path) -> None:
+    import subprocess
+
+    tree = tmp_path / "orch"
+    tree.mkdir()
+    subprocess.run(["git", "init", "-q", str(tree)], check=True)
+    subprocess.run(
+        ["git", "apply", "--include", ROUTE_INCLUDE, str(READBACK_PATCH)], cwd=tree, check=True
+    )
+    subprocess.run(
+        ["git", "apply", "--include", ROUTE_INCLUDE, str(CHUNKED_PATCH)], cwd=tree, check=True
+    )
+    subprocess.run(["git", "apply", "--check", str(CHAT_DEFAULTS_PATCH)], cwd=tree, check=True)
+    subprocess.run(["git", "apply", str(CHAT_DEFAULTS_PATCH)], cwd=tree, check=True)
+    route = tree / "apps/api/src/api/routers/api/intake/results/[job_id]/route.py"
+    text = route.read_text(encoding="utf-8")
+    assert "part: int = 0," in text and "part_size: int = 800," in text
+
+
+def test_connector_spec_readback_defaults_are_chat_safe() -> None:
+    spec = json.loads(OPENAPI.read_text(encoding="utf-8"))
+    get = spec["paths"]["/api/intake/results/{job_id}"]["get"]
+    params = {p["name"]: p for p in get["parameters"]}
+    assert params["part"]["schema"]["default"] == 0
+    assert params["part_size"]["schema"]["default"] == 800
+    assert "screenshot_parts" in params["part"]["description"]
+    assert "truncated" in params["screenshot"]["description"]
