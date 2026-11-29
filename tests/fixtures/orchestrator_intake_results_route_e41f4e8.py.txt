@@ -1,0 +1,100 @@
+"""GET /api/intake/results/{job_id} — read back a stored PageRunner result (chat/agent side).
+
+Gateway-authenticated only (see the intake package docstring). Returns the newest stored
+result for the job as JSON, with the screenshot as base64 when present. Exposed in the
+OpenAPI spec with ``operation_id="get_pagerunner_result"`` so Studio HTTP connectors import
+it as an MCP tool.
+
+Query params for large screenshots (HTTP tool responses get truncated, so big images are
+fetched in base64 slices):
+
+- ``screenshot=false`` — omit the screenshot entirely (result JSON only).
+- ``part=N`` with ``part_size=S`` (default 3500) — return slice N of the base64 screenshot
+  plus ``screenshot_parts`` (total slice count). Without ``part``, the whole base64 is
+  returned in one field.
+
+Long-poll (B-39, connector rate limits):
+
+- ``wait_s`` — seconds to wait server-side for a result before answering 404. Default 0
+  (answer immediately, classic polling); when omitted, the server-side default
+  ``INTAKE_DEFAULT_WAIT_S`` applies; every request is capped at ``INTAKE_WAIT_S_MAX``.
+  Prefer one call with a moderate ``wait_s`` over tight polling loops: fast poll bursts
+  make the connector gateway answer HTTP 429 "rate limit exceeded" (60 s window).
+"""
+
+import asyncio
+import base64
+import math
+import time
+from typing import Any
+
+from db.accessors.result import get_latest
+from env.orchestrator import env as orchestrator_env
+from fastapi import APIRouter, HTTPException, Query
+
+router = APIRouter()
+
+# How often the long-poll re-checks the results table.
+_POLL_INTERVAL_S = 0.5
+
+
+def _content_type(data: bytes) -> str:
+    if data.startswith(b"\x89PNG"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8"):
+        return "image/jpeg"
+    return "application/octet-stream"
+
+
+def _result_body(
+    row: tuple[dict[str, Any], bytes | None],
+    *,
+    screenshot: bool,
+    part: int,
+    part_size: int,
+) -> dict[str, Any]:
+    payload, shot = row
+    body: dict[str, Any] = {"result": payload}
+    if shot is not None and screenshot:
+        b64 = base64.b64encode(shot).decode("ascii")
+        content_type = _content_type(shot)
+        total = max(1, math.ceil(len(b64) / max(1, part_size)))
+        body["screenshot_parts"] = total
+        body["screenshot_content_type"] = content_type
+        if part < 0:
+            body["screenshot_part"] = 0
+            body["screenshot_base64"] = b64
+        else:
+            index = min(part, total - 1)
+            body["screenshot_part"] = index
+            body["screenshot_base64"] = b64[index * part_size : (index + 1) * part_size]
+    return body
+
+
+@router.get("", operation_id="get_pagerunner_result")
+async def get_result(
+    job_id: str,
+    screenshot: bool = True,
+    part: int = -1,
+    part_size: int = 3500,
+    wait_s: float = Query(
+        default=0.0,
+        ge=0,
+        description=(
+            "Long-poll: seconds to wait server-side for a result before answering 404 "
+            "(default 0 = immediate). Capped at INTAKE_WAIT_S_MAX. Use instead of tight "
+            "polling loops to avoid connector-gateway 429 rate limits."
+        ),
+    ),
+) -> dict[str, Any]:
+    wait = wait_s if wait_s > 0 else float(orchestrator_env.intake_default_wait_s)
+    wait = min(wait, float(orchestrator_env.intake_wait_s_max))
+    deadline = time.monotonic() + wait
+    while True:
+        row = await get_latest(job_id)
+        if row is not None:
+            return _result_body(row, screenshot=screenshot, part=part, part_size=part_size)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise HTTPException(status_code=404, detail=f"no result stored for job_id {job_id!r}")
+        await asyncio.sleep(min(_POLL_INTERVAL_S, remaining))
