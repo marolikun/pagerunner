@@ -208,9 +208,10 @@ def test_chunked_readback_patch_extends_result_route() -> None:
     assert {"job_id", "screenshot", "part", "part_size", "wait_s"} <= set(params)
 
 
-CHUNKED_PATCH = PATCHES / "orchestrator-result-readback-chunked.patch"
 CHAT_DEFAULTS_PATCH = PATCHES / "orchestrator-result-readback-chat-defaults.patch"
-ROUTE_INCLUDE = "apps/api/src/api/routers/api/intake/results/[[]job_id[]]/route.py"
+# verbatim orchestrator route.py at e41f4e8 (incl. the c2da118 long-poll refactor),
+# paste-verified on the Pi — the patch must apply to THIS, not to a synthetic chain
+ROUTE_FIXTURE = REPO / "tests" / "fixtures" / "orchestrator_intake_results_route_e41f4e8.py.txt"
 
 
 def test_chat_defaults_patch_flips_readback_defaults_to_chat_safe() -> None:
@@ -222,23 +223,18 @@ def test_chat_defaults_patch_flips_readback_defaults_to_chat_safe() -> None:
     assert "-    part_size: int = 3500," in text and "+    part_size: int = 800," in text
 
 
-def test_chat_defaults_patch_applies_on_top_of_readback_patches(tmp_path: Path) -> None:
+def test_chat_defaults_patch_applies_on_real_e41f4e8_route(tmp_path: Path) -> None:
     import subprocess
 
     tree = tmp_path / "orch"
-    tree.mkdir()
-    subprocess.run(["git", "init", "-q", str(tree)], check=True)
-    subprocess.run(
-        ["git", "apply", "--include", ROUTE_INCLUDE, str(READBACK_PATCH)], cwd=tree, check=True
-    )
-    subprocess.run(
-        ["git", "apply", "--include", ROUTE_INCLUDE, str(CHUNKED_PATCH)], cwd=tree, check=True
-    )
+    route = tree / "apps/api/src/api/routers/api/intake/results/[job_id]/route.py"
+    route.parent.mkdir(parents=True)
+    route.write_text(ROUTE_FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
     subprocess.run(["git", "apply", "--check", str(CHAT_DEFAULTS_PATCH)], cwd=tree, check=True)
     subprocess.run(["git", "apply", str(CHAT_DEFAULTS_PATCH)], cwd=tree, check=True)
-    route = tree / "apps/api/src/api/routers/api/intake/results/[job_id]/route.py"
     text = route.read_text(encoding="utf-8")
     assert "part: int = 0," in text and "part_size: int = 800," in text
+    assert "part: int = -1," not in text and "part_size: int = 3500," not in text
 
 
 def test_connector_spec_readback_defaults_are_chat_safe() -> None:
