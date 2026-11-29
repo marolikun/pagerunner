@@ -83,6 +83,13 @@ wurde die Base64-Rückgabe ersatzlos gestrichen. **Damit ist die Bildausgabe im 
 prüfen: War das beabsichtigt? Falls ja, braucht es einen dokumentierten Ersatz (z. B.
 separater Artifact-Fetch-Endpoint mit Auth).
 
+**Resolved 2026-11-29 (B-58, live verifiziert):** Weder entfernt noch Patch-Verlust — der
+Readback-Code liegt im Orchestrator-Repo bei `e41f4e8` in der History (`8763620`/`733a4fc`/`c2da118`),
+aber die laufende Production-Instanz servierte trotzdem das alte Verhalten. Ein frischer
+CLI-Redeploy desselben Commits (2026-11-29 06:11 UTC) stellte ihn wieder her. Probe-Job
+`b58-probe-0001` lieferte `screenshot_base64` + `screenshot_content_type` + `screenshot_parts=4`
+inkl. `part`-Chunks — die Bildausgabe im Chat funktioniert wieder.
+
 ## 5. Weitere brauchbare Nebenerkenntnisse
 
 - **`wait_for_selector` als Attribut-Orakel:** Da `extract` nur innerHTML (ohne open Tag)
