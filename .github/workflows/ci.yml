@@ -1,8 +1,12 @@
+
 name: ci
 
+# Cost control: PRs run the fast unit-only suite; the full suite (incl. integration
+# tests that need a chromium download) runs only on pushes to main. Branch pushes no
+# longer trigger a run — the pull_request run covers the same commit.
 on:
   push:
-    branches: [main, "vibe/**"]
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -36,7 +40,14 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Install package (editable, src layout)
         run: pip install -e .
+      - name: Cache playwright browsers
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
       - name: Install chromium for integration tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: python -m playwright install --with-deps chromium
       - name: ruff
         run: ruff check .
@@ -44,5 +55,10 @@ jobs:
         run: black --check .
       - name: mypy
         run: mypy
-      - name: pytest (unit + integration, with coverage gate)
-        run: pytest -q --cov=pagerunner --cov-report=term-missing
+      - name: "pytest (main: unit + integration; PRs: unit only, both with coverage)"
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            pytest -q --cov=pagerunner --cov-report=term-missing
+          else
+            pytest -q -m "not integration" --cov=pagerunner --cov-report=term-missing
+          fi
