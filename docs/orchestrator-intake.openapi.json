@@ -91,7 +91,7 @@
        "default": true,
        "title": "Screenshot"
       },
-      "description": "true (default): include the screenshot as base64 - may be truncated in chat when large, so keep the job's screenshot small. false: JSON only, fast."
+      "description": "true (default): include the screenshot as base64 - may be truncated in chat when large, so keep the job's screenshot small. CAUTION: the connector gateway truncates tool responses at ~2.4 KB and screenshot_base64 is the last (largest) JSON field, so it is cut first; in chat ALWAYS chunk with part=N and part_size<=1500 (e.g. 800), otherwise the field arrives empty/cut. false: JSON only, fast."
      },
      {
       "name": "part",
@@ -102,7 +102,7 @@
        "default": -1,
        "title": "Part"
       },
-      "description": "Chunked transfer for large screenshots (screenshot=true): 0-based part index. Response then adds screenshot_parts (total count) and screenshot_part (this index). Omit for whole image."
+      "description": "Chunked transfer for large screenshots (screenshot=true): 0-based part index. Response then adds screenshot_parts (total count) and screenshot_part (this index). Omit for whole image. In chat always pass part together with part_size<=1500: responses over ~2.4 KB are truncated by the gateway and the base64 chunk is lost."
      },
      {
       "name": "part_size",
@@ -113,7 +113,7 @@
        "default": 3500,
        "title": "Part Size"
       },
-      "description": "Chunk size in base64 chars when using part (default 3500)."
+      "description": "Chunk size in base64 chars when using part (default 3500 - fine for raw API, too large for chat: the gateway truncates at ~2.4 KB; use <=1500, e.g. 800, in chat)."
      },
      {
       "name": "wait_s",
@@ -151,7 +151,7 @@
       }
      }
     },
-    "description": "Read back the stored result for a job_id. 404 = no result stored yet (job still queued or running). Prefer wait_s (long-poll, small value 5-10, re-issue after 404) over polling in a tight loop: fast repeated calls make the connector gateway answer HTTP 429 rate limit exceeded (60 s window), and the gateway cuts requests held longer than ~15-20 s; on a 429 stop immediately and wait out the reset time. 200 JSON: job_id, status ('success'|'failed'|'stage_b_required'), final_url, error{taxonomy,message} on failure, screenshot (path on the Pi), and screenshot_base64 + screenshot_content_type when a screenshot exists and screenshot=true."
+    "description": "Read back the stored result for a job_id. 404 = no result stored yet (job still queued or running). Prefer wait_s (long-poll, small value 5-10, re-issue after 404) over polling in a tight loop: fast repeated calls make the connector gateway answer HTTP 429 rate limit exceeded (60 s window), and the gateway cuts requests held longer than ~15-20 s; on a 429 stop immediately and wait out the reset time. 200 JSON: job_id, status ('success'|'failed'|'stage_b_required'), final_url, error{taxonomy,message} on failure, screenshot (path on the Pi), and screenshot_base64 + screenshot_content_type when a screenshot exists and screenshot=true. NOTE (B-58 follow-up, 2026-11-29): the server returns screenshot_base64 correctly, but the connector gateway truncates tool responses at ~2.4 KB; screenshot_base64 is the last field and gets cut first. Verified via gateway probe: part=0&part_size=800 -> complete chunk (truncated:false), part_size=3500 -> truncated:true."
    }
   }
  },
