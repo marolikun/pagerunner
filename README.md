@@ -17,8 +17,9 @@ back to an orchestrator. Every connection is initiated by the runner — there a
   - Stage A (default): fill and submit defined forms automatically and verify success.
   - Stage B: at captcha gates or bot-detection signs the runner aborts and reports
     `stage_b_required` — the user finishes the step on their own device.
-  - Stage C (rejected at inbound validation): jobs involving logins, passwords,
-    banking or payments are refused before any browser is started.
+  - Stage C1 (banking/payment/credential fields) is always rejected at inbound validation,
+    before any browser is started. Stage C2 (login) is opt-in via
+    `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` + `PAGE_RUNNER_ALLOWED_HOSTS` (see below).
 - **Secrets** only via environment / secret store — never in code, jobs, logs or git
   history.
 - **Personal data** lives only in the local protected browser profile
@@ -77,7 +78,7 @@ Everything is configured via environment variables — see
 | `PAGE_RUNNER_RESULT_ENDPOINT` | — | URL results (JSON + screenshot) are posted to |
 | `PAGE_RUNNER_API_KEY` | — | Bearer token for both endpoints (contract auth, secret) |
 | `PAGE_RUNNER_GATEWAY_API_KEY` | — | Mistral workspace API key sent as `X-Api-Key` — only needed when the orchestrator is a Mistral App (platform gateway auth); local bridges ignore it |
-| `PAGE_RUNNER_PROFILE_DIR` | `~/.local/share/pagerunner/profile` | Persistent Chromium profile + `values.json` (mode `0700`) |
+| `PAGE_RUNNER_PROFILE_DIR` | `~/.local/share/pagerunner/profile` | Vault (`values.json`, `site_profiles.json`, `site_credentials.json`) + persistentes Chromium-Profil (`chromium/`); dir `0700`, files `0600` |
 | `PAGE_RUNNER_ARTIFACT_DIR` | `~/.local/share/pagerunner/artifacts` | Screenshots / evidence |
 | `PAGE_RUNNER_OUTBOX_DIR` | `~/.local/share/pagerunner/outbox` | Local spool: results that could not be reported are stored here and retried automatically |
 | `PAGE_RUNNER_STATE_DIR` | `~/.local/share/pagerunner/state` | Idempotency store (`processed.json`, mode `0600`) — completed `job_id`s are not executed twice |
@@ -101,6 +102,9 @@ Enable login jobs with `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` and restrict targets 
 `PAGE_RUNNER_ALLOWED_HOSTS`. Banking/payment targets are always rejected (stage C1).
 Password fields listed in `auth.mask_selectors` are masked in screenshots.
 | `PAGE_RUNNER_HEADLESS` | `false` | `true` for headless; default is headful under Xvfb |
+| `PAGE_RUNNER_MAX_CONCURRENCY` | `1` | Parallel jobs (MVP: 1; isolated browser contexts, backlog B-22) |
+| `PAGE_RUNNER_OVERLAY_LIBRARY_FILE` | repo-shipped `data/overlay_selectors.txt` | Extra cookie/overlay selector library for the accept-all click |
+| `PAGE_RUNNER_LEARNED_SELECTORS_FILE` | `<state_dir>/learned_overlay_selectors.txt` | Selectors the runner learns at runtime are appended here |
 | `PAGE_RUNNER_JOB_TIMEOUT_S` | `300` | Per-job timeout (seconds) |
 | `PAGE_RUNNER_POLL_INTERVAL_S` | `5` | Job poll interval (seconds) |
 | `PAGE_RUNNER_HEALTH_HOST` | `127.0.0.1` | Loopback only — enforced at startup |
