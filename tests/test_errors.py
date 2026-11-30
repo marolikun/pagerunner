@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from pagerunner.errors import (
+    AlreadySubmitted,
     BotDetection,
     CaptchaUnsolvable,
     CredentialMissing,
@@ -31,6 +32,7 @@ CASES = [
     (CredentialMissing, "credential_missing"),
     (LoginFailed, "login_failed"),
     (SessionBlocked, "session_blocked"),
+    (AlreadySubmitted, "already_submitted"),
 ]
 
 

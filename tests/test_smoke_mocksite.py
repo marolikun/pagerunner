@@ -510,3 +510,77 @@ def test_browse_frame_steps_fill_and_submit_in_frame(
     assert result.status == "success"
     extracts = (result.details or {}).get("extracts") or []
     assert extracts and "Vielen Dank" in extracts[0]["preview"]
+
+
+# --- B-62: campact-like petition flow (confirmation page has no "Vielen Dank" literal) ---
+
+
+def _petition_job(base: str, **overrides: Any) -> dict[str, Any]:
+    job: dict[str, Any] = {
+        "job_id": "smoke-petition-0001",
+        "type": "form_submit",
+        "url": f"{base}/petition.html",
+        "accept_cookies": False,
+        "fields": [
+            {"selector": "#first_name", "value_ref": "first_name"},
+            {"selector": "#last_name", "value_ref": "last_name"},
+            {"selector": "#email", "value_ref": "email"},
+            {"selector": "#zip", "value_ref": "zip"},
+        ],
+        "submit_selector": "#submit",
+        "timeout_s": 30,
+    }
+    job.update(overrides)
+    return job
+
+
+def test_form_submit_success_any_change(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    # confirmation page says "Jetzt fehlt nur noch ein Klick", never "Vielen Dank":
+    # with only success_text="Vielen Dank" this used to burn the full timeout (B-62)
+    job = _petition_job(mocksite_base, success_any_change=True)
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success", result.error
+    assert "petition_done.html" in (result.final_url or "")
+
+
+def test_form_submit_success_url_contains(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _petition_job(mocksite_base, success_url_contains="petition_done.html")
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "success", result.error
+
+
+def test_form_submit_skip_if_text_visible_blocks_resubmit(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    # already on the confirmation page: guard must abort with already_submitted, no submit
+    job = _petition_job(
+        mocksite_base,
+        url=f"{mocksite_base}/petition_done.html",
+        skip_if_text_visible="Jetzt fehlt nur noch ein Klick",
+        success_any_change=True,
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None and result.error.taxonomy == "already_submitted"

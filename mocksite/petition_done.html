@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Petition (Mock) — Bestätigung</title>
+</head>
+<body>
+  <!-- campact-like confirmation: does NOT contain a "Vielen Dank" literal -->
+  <h1>Jetzt fehlt nur noch ein Klick</h1>
+  <p>Bitte bestätige deine Unterschrift über den Link in der E-Mail.</p>
+  <p id="echo"></p>
+  <!-- same form ids so the skip_if_text_visible guard can be tested on this page -->
+  <form action="petition_done.html" method="get">
+    <label>Vorname <input id="first_name" name="first_name" type="text"></label><br>
+    <label>Nachname <input id="last_name" name="last_name" type="text"></label><br>
+    <label>E-Mail <input id="email" name="email" type="email"></label><br>
+    <label>PLZ <input id="zip" name="zip" type="text"></label><br>
+    <button id="submit" type="submit">Unterschreiben</button>
+  </form>
+  <script>
+    const p = new URLSearchParams(location.search);
+    document.getElementById('echo').textContent = [...p.values()].join(' ');
+  </script>
+</body>
+</html>

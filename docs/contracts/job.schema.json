@@ -495,6 +495,24 @@
       "default": null,
       "title": "Success Url Contains"
     },
+    "success_any_change": {
+      "default": false,
+      "title": "Success Any Change",
+      "type": "boolean"
+    },
+    "skip_if_text_visible": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Skip If Text Visible"
+    },
     "captcha": {
       "anyOf": [
         {

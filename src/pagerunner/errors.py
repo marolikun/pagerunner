@@ -85,3 +85,11 @@ class SessionBlocked(RunnerError):
     while one session is open) — reported as its own taxonomy, not as a broken selector."""
 
     taxonomy = "session_blocked"
+
+
+class AlreadySubmitted(RunnerError):
+    """B-62: `skip_if_text_visible` matched before submit — the confirmation text of a
+    previous attempt is already on the page, so the form was submitted before (e.g. after
+    a timeout retry). Aborting prevents duplicate submits (double signatures/mails)."""
+
+    taxonomy = "already_submitted"

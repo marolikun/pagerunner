@@ -152,6 +152,15 @@ class Job(BaseModel):
     submit_selector: str | None = Field(default=None, max_length=512)
     success_text: str | None = Field(default=None, max_length=512)
     success_url_contains: str | None = Field(default=None, max_length=512)
+    # B-62: third success signal, OR-combined with the two above — success when the URL or
+    # the page content changed after submit (confirmation pages whose literal text is not
+    # known in advance, e.g. campact.de's "Jetzt fehlt nur noch ein Klick"). All criteria
+    # share ONE timeout_s deadline instead of each getting the full timeout sequentially.
+    success_any_change: bool = False
+    # B-62 idempotency guard: if this text is visible before submit, the form was already
+    # submitted (e.g. after a retry) -> abort with taxonomy `already_submitted` instead of
+    # submitting again (prevents double signatures / duplicate mails).
+    skip_if_text_visible: str | None = Field(default=None, max_length=512)
     captcha: CaptchaStep | None = None
     timeout_s: int = Field(default=120, ge=10, le=3600)
     # Screenshot options (mainly for type="screenshot"): full page vs viewport-only, and
@@ -203,14 +212,21 @@ class Job(BaseModel):
                 )
             return self
         if self.steps:
-            raise ValueError("form_submit jobs must not define steps; use type browse")
+            raise ValueError(
+                'form_submit jobs must not define steps — use type "browse" with a step '
+                "list instead; form_submit uses fields + submit_selector"
+            )
         has_form_steps = bool(self.fields) and self.submit_selector is not None
         if self.auth is None and not has_form_steps:
             raise ValueError("job needs an auth block or fields + submit_selector")
         if self.auth is not None and not self._auth_has_success_signal(self.auth):
             raise ValueError(
-                "auth block must define success_text, success_url_contains " "or success_any_change"
+                "auth block needs its OWN success signal (success_text / success_url_contains / "
+                "success_any_change inside the auth block) — separate from the form-level "
+                "success signal of the job itself"
             )
-        if not self.success_text and not self.success_url_contains:
-            raise ValueError("job must define success_text or success_url_contains")
+        if not (self.success_text or self.success_url_contains or self.success_any_change):
+            raise ValueError(
+                "job must define success_text, success_url_contains or success_any_change"
+            )
         return self

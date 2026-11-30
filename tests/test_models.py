@@ -190,3 +190,42 @@ def test_result_session_released_field() -> None:
         }
     )
     assert plain.session_released is None
+
+
+# --- B-62: form_submit success OR-chain + idempotency guard ---
+
+
+def test_form_submit_success_any_change_alone_is_valid() -> None:
+    raw = _valid_job_raw()
+    raw.pop("success_text")
+    raw["success_any_change"] = True
+    job = Job.model_validate(raw)
+    assert job.success_any_change is True
+
+
+def test_form_submit_skip_if_text_visible_field() -> None:
+    raw = _valid_job_raw()
+    raw["skip_if_text_visible"] = "Jetzt fehlt nur noch ein Klick"
+    job = Job.model_validate(raw)
+    assert job.skip_if_text_visible == "Jetzt fehlt nur noch ein Klick"
+
+
+def test_form_submit_success_signal_error_mentions_any_change() -> None:
+    raw = _valid_job_raw()
+    raw.pop("success_text")
+    with pytest.raises(ValidationError, match="success_any_change"):
+        Job.model_validate(raw)
+
+
+def test_form_submit_steps_error_points_to_browse() -> None:
+    raw = _valid_job_raw()
+    raw["steps"] = [{"action": "goto", "url": "https://example.com"}]
+    with pytest.raises(ValidationError, match='use type "browse"'):
+        Job.model_validate(raw)
+
+
+def test_auth_signal_error_mentions_own_signal() -> None:
+    raw = _valid_job_raw()
+    raw["auth"] = {"password_selector": "#pw", "submit_selector": "#go"}
+    with pytest.raises(ValidationError, match="OWN success signal"):
+        Job.model_validate(raw)
