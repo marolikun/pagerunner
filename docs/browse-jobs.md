@@ -227,3 +227,12 @@ Geringer Aufwand: Der Executor hat die Schritte (fill/click/captcha/wait) bereit
 `browse` ist im Kern eine wiederholbare Step-Liste + Verifikation + Screenshot am Ende.
 Contract-Änderung (neuer `type` + `steps`) betrifft `docs/contracts/job.schema.json` und
 muss mit dem Orchestrator-Repo koordiniert werden.
+
+## B-62: `form_submit`-Erfolgserkennung als OR-Kette + Idempotenz-Guard (campact-Feedback 2026-11-30)
+
+**Neu im Job-Schema:** `success_any_change: bool` und `skip_if_text_visible: str` (beide optional, Contract regeneriert).
+
+- **OR-Kette statt AND:** Erfolg, wenn `success_url_contains` in der URL **oder** `success_text` sichtbar **oder** (`success_any_change`) sich URL/DOM nach dem Submit geändert hat. Alle Kriterien teilen **einen** `timeout_s`-Deadline (vorher: jedes Kriterium bekam den vollen Timeout sequentiell — ein falsches Literal kostete 300 s und erzeugte Retry-Loops mit Doppel-Submits).
+- **Idempotenz-Guard:** `skip_if_text_visible` — wenn der Text vor dem Submit schon sichtbar ist (Bestätigung einer früheren Runde), bricht der Job mit Taxonomie `already_submitted` ab statt erneut zu submitten.
+- **Klärung „musste doppelt angegeben werden“:** Hat ein Job einen `auth`-Block, braucht **der auth-Block sein eigenes** Success-Signal (`success_text`/`success_url_contains`/`success_any_change` *innerhalb* von `auth`) — zusätzlich zum form-level Signal des Jobs. Die Validierungsfehler sagen das jetzt explizit. `steps` in einem `form_submit`-Job → klarer Fehler: `use type "browse"`.
+- **Test-Fixture:** `mocksite/petition.html` → `petition_done.html` („Jetzt fehlt nur noch ein Klick“, kein „Vielen Dank“-Literal) + Smoke-Tests (any_change success, url_contains success, guard → `already_submitted`).

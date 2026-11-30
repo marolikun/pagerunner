@@ -11,6 +11,7 @@ from playwright.sync_api import Frame, Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from ...errors import (
+    AlreadySubmitted,
     BotDetection,
     NetworkFailure,
     PageStructureChanged,
@@ -29,7 +30,7 @@ from ..overlays import (
     OverlayLibrary,
     text_selector_from_element,
 )
-from .login import run_login
+from .login import _page_fingerprint, run_login
 
 logger = logging.getLogger("pagerunner")
 
@@ -80,9 +81,12 @@ def run_form_submit(
     if job.captcha is not None and not _solve_captcha(page, job.captcha, rng):
         raise StageBRequired("captcha gate present but not solvable automatically")
     humanize_motion(page, rng)
+    if job.skip_if_text_visible:
+        _check_not_already_submitted(page, job.skip_if_text_visible)
+    before = _page_fingerprint(page) if job.success_any_change else None
     if job.submit_selector is not None:
         _submit(page, job.submit_selector, rng)
-    _verify_success(page, job)
+    _verify_success(page, job, before)
 
 
 def _navigate(page: Page, job: Job) -> None:
@@ -279,21 +283,44 @@ def _submit(page: Page, submit_selector: str, rng: random.Random) -> None:
     human_pause(rng)
 
 
-def _verify_success(page: Page, job: Job) -> None:
-    timeout_ms = job.timeout_s * 1000
-    if job.success_url_contains:
-        try:
-            page.wait_for_url(f"**/*{job.success_url_contains}*", timeout=timeout_ms)
-        except PlaywrightTimeoutError as exc:
+def _check_not_already_submitted(page: Page, text: str) -> None:
+    """B-62 idempotency guard: if `text` is already visible before submitting (confirmation
+    of a previous attempt, e.g. after a timeout retry), abort instead of submitting again."""
+    locator = page.get_by_text(text, exact=False).first
+    try:
+        locator.wait_for(state="visible", timeout=2000)
+    except PlaywrightTimeoutError:
+        return
+    raise AlreadySubmitted(
+        f"text {text!r} already visible before submit — form was already submitted; "
+        "not submitting again"
+    )
+
+
+def _verify_success(page: Page, job: Job, before: tuple[str, str] | None = None) -> None:
+    """B-62: success is an OR-chain over success_url_contains / success_text /
+    success_any_change (URL or page fingerprint changed vs `before`), all sharing ONE
+    deadline of job.timeout_s. Previously each criterion waited the full timeout
+    sequentially (AND), so a wrong literal cost the full timeout and caused retry loops."""
+    deadline = time.monotonic() + job.timeout_s
+    while True:
+        if job.success_url_contains and job.success_url_contains in page.url:
+            return
+        if job.success_text and page.get_by_text(job.success_text, exact=False).first.is_visible():
+            return
+        if job.success_any_change and before is not None and _page_fingerprint(page) != before:
+            return
+        if time.monotonic() >= deadline:
+            criteria = [
+                name
+                for name, set_ in (
+                    ("success_url_contains", job.success_url_contains),
+                    ("success_text", job.success_text),
+                    ("success_any_change", job.success_any_change),
+                )
+                if set_
+            ]
             raise RunnerTimeout(
-                f"final URL did not contain {job.success_url_contains!r} within {job.timeout_s}s"
-            ) from exc
-    if job.success_text:
-        try:
-            page.get_by_text(job.success_text, exact=False).first.wait_for(
-                state="visible", timeout=timeout_ms
+                f"no success criterion met within {job.timeout_s}s (tried: {', '.join(criteria)})"
             )
-        except PlaywrightTimeoutError as exc:
-            raise RunnerTimeout(
-                f"success text {job.success_text!r} not visible within {job.timeout_s}s"
-            ) from exc
+        page.wait_for_timeout(500)
