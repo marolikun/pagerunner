@@ -92,6 +92,20 @@ class ProfileStore:
             return list(hosts) if hosts else ["*"]
         return ["*"]
 
+    def add_allowed_host(self, value_ref: str, host: str) -> None:
+        """B-61: ensure `host` is within the ref's allowed_hosts without touching the value.
+        A global ('*') scope is kept as-is — an existing global value is never narrowed."""
+        raw = self._load_raw()
+        entry = raw.get(value_ref)
+        if entry is None or not isinstance(entry, dict):
+            return  # unknown ref or legacy plain-string entry (unscoped): nothing to widen
+        hosts = list(entry.get("allowed_hosts") or ["*"])
+        if hosts == ["*"] or host in hosts:
+            return
+        entry["allowed_hosts"] = [*hosts, host]
+        raw[value_ref] = entry
+        self.save(raw)
+
     def get(self, value_ref: str) -> str:
         values = self.load()
         if value_ref in values:
