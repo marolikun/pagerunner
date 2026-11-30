@@ -154,6 +154,9 @@ selector), `screenshot`, `press` (key); each step accepts an optional `timeout_s
 | `profile_value_missing` | `value_ref` not in local store | abort, no secret material in the payload |
 | `credential_missing` | `credential_ref` not in the encrypted local store | abort before any input, no secret material in the payload |
 | `login_failed` | login success signal not observed (bad credentials / captcha gate) | abort with masked screenshot |
+| `ref_host_not_allowed` | referenced vault ref is not scoped to the job/goto-step host (B-46) | abort before any browser starts |
+| `session_blocked` | login form missing, active-session marker visible (B-56) | abort; wait for device idle timeout or reboot — never retry |
+| `already_submitted` | `skip_if_text_visible` matched before submit (B-62 idempotency guard) | abort, no second submit |
 
 Every error payload contains `job_id`, `message`, optional `details` and a
 `screenshot` reference when a page was available.

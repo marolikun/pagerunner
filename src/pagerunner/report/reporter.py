@@ -22,7 +22,11 @@ def report_result(
     if result.screenshot is not None:
         path = Path(result.screenshot)
         if path.is_file():
-            files = {"screenshot": (path.name, path.read_bytes(), "image/png")}
+            shot = path.read_bytes()
+            # sniff magic bytes (jpeg screenshots are .jpg since the image_format option);
+            # the orchestrator sniffs the same way, but the declared part type should match
+            ctype = "image/jpeg" if shot.startswith(b"\xff\xd8") else "image/png"
+            files = {"screenshot": (path.name, shot, ctype)}
     if client is not None:
         _post(client, endpoint, settings, data, files)
         return

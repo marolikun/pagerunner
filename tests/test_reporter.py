@@ -66,3 +66,22 @@ def test_report_missing_screenshot_file_is_skipped(tmp_path: Path) -> None:
     settings = Settings(result_endpoint="https://results.example.invalid/")
     client = httpx.Client(transport=httpx.MockTransport(handler))
     report_result(_result(screenshot=str(tmp_path / "missing.png")), settings, client=client)
+
+
+def test_report_screenshot_content_type_matches_magic_bytes(tmp_path: Path) -> None:
+    # B-62-era jobs can be jpeg (image_format option) — the multipart part type must match
+    jpg = tmp_path / "j-1.jpg"
+    jpg.write_bytes(b"\xff\xd8\xff fake-jpeg")
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = request.content
+        return httpx.Response(200, request=request)
+
+    settings = Settings(result_endpoint="https://results.example.invalid/", api_key="k")
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    report_result(_result(screenshot=str(jpg)), settings, client=client)
+    body = seen["body"]
+    assert isinstance(body, bytes)
+    assert b'filename="j-1.jpg"' in body
+    assert b"Content-Type: image/jpeg" in body

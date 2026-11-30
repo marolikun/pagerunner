@@ -77,7 +77,7 @@ Browser startet. Anzeige: `profile hosts` / `credentials hosts` (nur Namen, nie 
 **Live View (B-50):** L1 — Job-Feld `"record_video": true` zeichnet das ganze Job-Video als `artifacts/<job_id>.webm` (`0600`) auf; Pfad steht im Result (`video`, bei Fehler in `error.details.video`). Video-Content wird NICHT in die Cloud gepostet. L3 (manuell-interaktiv): Service stoppen, dann Xvfb-Display per wayvnc (loopback) + ssh-Tunnel (`ssh -L 5900:127.0.0.1:5900`) mit VNC-Client — nie zwei Browser auf einem Profil.
 
 **Credential-Auto-Resolution nach Host (B-49):** Statt `auth.credential_ref` im Job kann eine
-Mappingdatei `site_credentials.json` pro Host den Ref vorgeben — der Runner löst bei
+Mappingdatei `site_credentials.json` (liegt im Profile-Dir neben `values.json`/`site_profiles.json`: `<profile_dir>/site_credentials.json`, `0600`) pro Host den Ref vorgeben — der Runner löst bei
 fehlendem `credential_ref` über längsten Host-Suffix auf (dann `default`), expliziter Ref gewinnt.
 B-46-Host-Scope greift auf den aufgelösten Ref. CLI: `$PR sitecredential set 192.168.0.17 switch_17`
 bzw. `sitecredential set default <ref>`, `sitecredential list`, `sitecredential delete <host>`
