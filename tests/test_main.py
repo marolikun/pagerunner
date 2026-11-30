@@ -211,3 +211,95 @@ def test_sitecredential_set_rejects_dotted_ref(
     assert main(["sitecredential", "set", "192.168.0.17", "192.168.0.17"]) == 2
     assert "invalid ref" in capsys.readouterr().err
     assert main(["sitecredential", "set", "192.168.0.17", "switch_17"]) == 0
+
+
+# --- B-61: siteprofile init — one-shot host setup (values prompted, never printed) ---
+
+
+def test_siteprofile_init_creates_scoped_refs_and_mapping_never_prints_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    from pagerunner.session.profile import ProfileStore
+
+    profile_dir = tmp_path / "profile"
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(profile_dir))
+    monkeypatch.setenv("PAGE_RUNNER_CREDENTIALS_STORE", str(tmp_path / "c.enc"))
+    answers = iter(["Erika", "", "erika@example.invalid", "12345"])
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": next(answers))
+    rc = main(["siteprofile", "init", "campact.de", "--fields", "first_name,last_name,email,zip"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    for secret in ("Erika", "erika@example.invalid", "12345"):
+        assert secret not in out  # values never printed
+    assert '"profile": "campact"' in out
+    store = ProfileStore(profile_dir)
+    assert store.get("first_name") == "Erika"
+    assert store.allowed_hosts("first_name") == ["campact.de"]
+    assert store.allowed_hosts("email") == ["campact.de"]
+    assert store.list_refs() == ["email", "first_name", "zip"]  # last_name skipped (empty)
+    profiles = json.loads((profile_dir / "site_profiles.json").read_text(encoding="utf-8"))
+    assert profiles == {
+        "campact": {"campact.de": {"first_name": "first_name", "email": "email", "zip": "zip"}}
+    }
+
+
+def test_siteprofile_init_login_and_existing_global_ref_not_narrowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    profile_dir = tmp_path / "profile"
+    profile_dir.mkdir()
+    (profile_dir / "values.json").write_text(
+        json.dumps(
+            {
+                "email": {"value": "global@x", "allowed_hosts": ["*"]},
+                "zip": {"value": "11111", "allowed_hosts": ["other.example"]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(profile_dir))
+    store_path = tmp_path / "c.enc"
+    monkeypatch.setenv("PAGE_RUNNER_CREDENTIALS_STORE", str(store_path))
+    pw_answers = iter(["new@mail", "99999", "secret-pw"])
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": next(pw_answers))
+    monkeypatch.setattr("builtins.input", lambda prompt="": "login-user")
+    rc = main(
+        [
+            "siteprofile",
+            "init",
+            "campact.de",
+            "--fields",
+            "email,zip",
+            "--login",
+            "--profile",
+            "privat",
+        ]
+    )
+    assert rc == 0
+    out = capsys.readouterr().out
+    for secret in ("new@mail", "99999", "secret-pw", "login-user"):
+        assert secret not in out
+    values = json.loads((profile_dir / "values.json").read_text(encoding="utf-8"))
+    assert values["email"]["allowed_hosts"] == ["*"]  # global stays global — never narrowed
+    assert values["zip"]["allowed_hosts"] == ["other.example", "campact.de"]
+    profiles = json.loads((profile_dir / "site_profiles.json").read_text(encoding="utf-8"))
+    assert profiles["privat"]["campact.de"] == {"email": "email", "zip": "zip"}
+    sc = json.loads((profile_dir / "site_credentials.json").read_text(encoding="utf-8"))
+    assert sc == {"campact.de": "campact_de"}
+    creds = CredentialStore(store_path)
+    assert creds.allowed_hosts("campact_de") == ["campact.de"]
+    assert creds.get("campact_de").username == "login-user"
+
+
+def test_siteprofile_init_rejects_bad_host_and_unknown_field(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(tmp_path / "profile"))
+    monkeypatch.setenv("PAGE_RUNNER_CREDENTIALS_STORE", str(tmp_path / "c.enc"))
+    assert main(["siteprofile", "init", "bad..host"]) == 2
+    monkeypatch.setattr(getpass, "getpass", lambda prompt="": "x")
+    assert main(["siteprofile", "init", "campact.de", "--fields", "nope"]) == 2

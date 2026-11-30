@@ -137,6 +137,18 @@ sudo chmod 600 /var/lib/pagerunner/profile/site_profiles.json
 $PR siteprofile set arbeit default email email_work
 $PR siteprofile set arbeit rp-online.de email email_alias
 $PR siteprofile list
+
+**One-Shot-Setup (B-61)** — ein Kommando statt vieler: fragt die Felder interaktiv ab
+(no echo, leer = überspringen), legt die Vault-Refs automatisch mit Host-Scope an
+(bestehende globale Refs bleiben `*`, bestehende gescopte Refs bekommen den Host ergänzt)
+und schreibt das Mapping selbst. Profilname ist default das erste Host-Label:
+
+```bash
+$PR siteprofile init campact.de --fields first_name,last_name,email,zip   # optional: --login
+$PR siteprofile list
+```
+
+Danach im Job nur noch `"profile": "campact"` + logische Feldnamen als `value_ref`.
 $PR siteprofile delete arbeit rp-online.de email
 ```
 

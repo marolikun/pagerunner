@@ -44,6 +44,20 @@ verändert“ ist umständlich.
 7. **Ändern/rotieren zentral**: Wert einmal im Vault ändern (`profile set email_work …`) →
    alle Sites mit diesem Ref sind sofort aktuell. Per-Site-Override = anderer Ref im Mapping.
 
+## One-Shot-Setup (B-61)
+
+Statt die Schritte einzeln auszuführen, genügt ein interaktives Kommando auf dem Pi:
+
+```bash
+pagerunner siteprofile init campact.de --fields first_name,last_name,email,zip   # optional: --login
+```
+
+Es fragt jedes Feld einmal ab (no echo, leer = überspringen), legt die Vault-Refs mit
+`allowed_hosts=[campact.de]` an (bestehende globale Refs bleiben `*`, nie verengt) und
+schreibt das Mapping `campact -> campact.de -> {first_name: first_name, …}` selbst.
+`--login` legt zusätzlich Credential + `site_credentials.json`-Mapping an. Werte werden
+nie gedruckt oder geloggt. Jobs danach: `"profile": "campact"` + logische Feldnamen.
+
 ## Alternativen (verworfen)
 - Pro-Site-Dateien (`values@host.json`): mehr Dateien/Permissions, gleiche Sicherheit,
   schlechtere Übersicht — der Vault bleibt zentral, nur das Mapping kommt dazu.

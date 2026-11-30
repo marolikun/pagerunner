@@ -24,7 +24,7 @@ from .models.result import Result
 from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
 from .session.credentials import CredentialStore
-from .session.profile import ProfileStore
+from .session.profile import STANDARD_VALUE_REFS, ProfileStore
 from .session.site_credentials import SiteCredentialStore
 from .session.site_profiles import SiteProfileStore
 from .session.state import ProcessedJobs
@@ -118,6 +118,28 @@ def build_parser() -> argparse.ArgumentParser:
     sp_del.add_argument("host")
     sp_del.add_argument("logical")
     sp_actions.add_parser("list", help="list site profiles and mappings (names only)")
+    sp_init = sp_actions.add_parser(
+        "init",
+        help="B-61: one-shot host setup — prompts for each field (no echo), creates the "
+        "vault refs with host scoping and writes the site-profile mapping itself",
+    )
+    sp_init.add_argument("host", help='host to set up, e.g. "campact.de"')
+    sp_init.add_argument(
+        "--profile",
+        default=None,
+        help="site profile name (default: first host label, e.g. 'campact')",
+    )
+    sp_init.add_argument(
+        "--fields",
+        default=None,
+        help="comma-separated logical fields to prompt for (default: all standard fields)",
+    )
+    sp_init.add_argument(
+        "--login",
+        action="store_true",
+        help="also set up a login credential for the host (username+password, no echo) "
+        "and the host -> credential_ref mapping",
+    )
     sc = sub.add_parser(
         "sitecredential",
         help="manage host -> credential_ref mappings (B-49): a job may omit "
@@ -191,7 +213,79 @@ def _handle_profile(args: argparse.Namespace, settings: Settings) -> int:
     return 2
 
 
+def _default_profile_name(host: str) -> str:
+    """B-61: derive a REF_NAME_PATTERN-safe profile name from the host's first label."""
+    label = re.sub(r"[^A-Za-z0-9_-]", "_", host.split(".")[0]) or "site"
+    return label[:64]
+
+
+def _handle_siteprofile_init(args: argparse.Namespace, settings: Settings) -> int:
+    """B-61: one-shot host setup. Prompts for the chosen standard fields (no echo), creates
+    the vault refs scoped to the host (never narrowing an existing global ref) and writes
+    the site-profile mapping. Values are never printed. Optional --login also creates the
+    credential ref and the host -> credential_ref mapping (B-49)."""
+    host = args.host.strip().lower()
+    if not re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", host) or ".." in host:
+        print(f"invalid host {args.host!r}", file=sys.stderr)
+        return 2
+    profile = args.profile or _default_profile_name(host)
+    if not _check_ref_name(profile):
+        return _reject_invalid_ref(profile)
+    fields = (
+        [f.strip() for f in args.fields.split(",") if f.strip()]
+        if args.fields
+        else list(STANDARD_VALUE_REFS)
+    )
+    unknown = [f for f in fields if f not in STANDARD_VALUE_REFS]
+    if unknown:
+        print(
+            f"unknown field(s) {unknown}; known: {', '.join(STANDARD_VALUE_REFS)}",
+            file=sys.stderr,
+        )
+        return 2
+    values = ProfileStore(settings.profile_dir)
+    mappings = SiteProfileStore(settings.profile_dir)
+    touched: list[str] = []
+    for logical in fields:
+        value = getpass.getpass(
+            f"{logical} ({STANDARD_VALUE_REFS[logical]}) — leer = überspringen: "
+        )
+        if not value:
+            if values.allowed_hosts(logical) is not None:
+                values.add_allowed_host(logical, host)
+                print(f"{logical}: vorhandener Ref, Host {host} ergänzt (Wert unverändert)")
+            continue
+        existing = values.allowed_hosts(logical)
+        if existing is None:
+            hosts = [host]
+        elif existing == ["*"]:
+            hosts = ["*"]  # global value stays global — never narrow on init
+        elif host in existing:
+            hosts = existing
+        else:
+            hosts = [*existing, host]
+        values.set_value(logical, value, allowed_hosts=hosts)
+        mappings.set_mapping(profile, host, logical, logical)
+        touched.append(logical)
+    if touched:
+        print(f"Profil '{profile}' für {host} eingerichtet: {', '.join(touched)} (nur Namen)")
+    else:
+        print(f"nichts neu eingegeben; Profil '{profile}' für {host} besteht ggf. schon")
+    if args.login:
+        cred_ref = re.sub(r"[^A-Za-z0-9_-]", "_", host)[:64]
+        username = input("username: ")
+        password = getpass.getpass("password: ")
+        creds = CredentialStore(settings.credentials_store)
+        creds.set(cred_ref, username, password, allowed_hosts=[host])
+        SiteCredentialStore(settings.profile_dir).set_mapping(host, cred_ref)
+        print(f"Login-Credential '{cred_ref}' für {host} eingerichtet (nur Namen)")
+    print(f'Jobs: "profile": "{profile}", value_ref = logischer Feldname (Aliase ok)')
+    return 0
+
+
 def _handle_siteprofile(args: argparse.Namespace, settings: Settings) -> int:
+    if args.action == "init":
+        return _handle_siteprofile_init(args, settings)
     store = SiteProfileStore(settings.profile_dir)
     if args.action == "list":
         profiles = store.load()
