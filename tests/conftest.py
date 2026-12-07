@@ -16,6 +16,9 @@ from pagerunner.session.profile import ProfileStore
 MOCKSITE_DIR = Path(__file__).resolve().parent.parent / "mocksite"
 
 SYNTHETIC_VALUES: dict[str, object] = {
+    "first_name": "Erika",
+    "last_name": "Musterfrau",
+    "zip": "12345",
     "name": "Erika Musterfrau",
     "name_work": "Erika Arbeit",
     "email": "erika@example.invalid",
@@ -45,7 +48,7 @@ def settings(tmp_path: Path) -> Settings:
         credentials_store=tmp_path / "credentials.enc",
         allow_login_jobs=True,
         headless=_headless_for_tests(),
-        job_timeout_s=30,
+        job_timeout_s=60,  # B-60: headful chromium under xvfb is slower on shared CI runners
         poll_interval_s=0.1,
         health_port=0,
     )
