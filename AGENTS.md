@@ -57,5 +57,5 @@ start/stop (§4/§6), acceptance checks incl. `ss -tlnp` (§5), update via
 Feature branch `vibe/<short-slug>`, Conventional Commits (`feat:`/`fix:`/`docs:`/…), PR
 against `main` with the PR template; CI must be green — PR runs are unit-only
 (ruff, black, mypy, pytest `-m "not integration"`, coverage, gitleaks, no chromium
-download), pushes to `main` run the full suite incl. integration tests; merge via
+download), pushes to `main` run the full suite incl. integration tests (headful under `xvfb-run`, B-60); merge via
 squash. See `CONTRIBUTING.md`.

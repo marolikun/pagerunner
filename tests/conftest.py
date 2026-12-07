@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import random
 import threading
 from collections.abc import Iterator
@@ -29,6 +30,12 @@ class _QuietHandler(SimpleHTTPRequestHandler):
         return
 
 
+def _headless_for_tests() -> bool:
+    """B-60: headful when a display exists (CI main under xvfb-run, Pi service) — five
+    integration tests wedged in headless chromium on the GH runners; headless otherwise."""
+    return not os.environ.get("DISPLAY")
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(
@@ -37,7 +44,7 @@ def settings(tmp_path: Path) -> Settings:
         state_dir=tmp_path / "state",
         credentials_store=tmp_path / "credentials.enc",
         allow_login_jobs=True,
-        headless=True,
+        headless=_headless_for_tests(),
         job_timeout_s=30,
         poll_interval_s=0.1,
         health_port=0,
