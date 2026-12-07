@@ -118,6 +118,9 @@ if [[ -n "$PYPROJECT_CHANGED" ]]; then
 fi
 if [[ -n "$PLAYWRIGHT_BUMPED" ]]; then
   log "re-downloading chromium into $BROWSERS_PATH"
+  # the install runs as the pagerunner user — make sure the shared browser dir is
+  # writable by it (EACCES on __dirlock otherwise, seen 2026-12-07 after root install)
+  sudo chown -R pagerunner:pagerunner "$BROWSERS_PATH" 2>/dev/null || true
   sudo -u pagerunner env PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_PATH" PLAYWRIGHT_NODEJS_PATH=/usr/bin/node \
     "$VENV/bin/python" -m playwright install chromium
 fi
