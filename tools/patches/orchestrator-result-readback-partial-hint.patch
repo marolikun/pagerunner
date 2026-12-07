@@ -1,0 +1,13 @@
+diff --git a/apps/api/src/api/routers/api/intake/results/[job_id]/route.py b/apps/api/src/api/routers/api/intake/results/[job_id]/route.py
+index c9aa149..14c5128 100644
+--- a/apps/api/src/api/routers/api/intake/results/[job_id]/route.py
++++ b/apps/api/src/api/routers/api/intake/results/[job_id]/route.py
+@@ -71,2 +71,8 @@ def _result_body(
+             body["screenshot_base64"] = b64[index * part_size : (index + 1) * part_size]
++            if index < total - 1:
++                body["screenshot_hint"] = (
++                    f"screenshot is chunked: returned part {index} of {total - 1} "
++                    f"(screenshot_parts={total}); pass part={index + 1}..{total - 1} "
++                    "with the same part_size to fetch the remaining chunks"
++                )
+     return body
