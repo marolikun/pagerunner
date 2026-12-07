@@ -309,5 +309,6 @@ def test_chromium_args_no_sandbox_opt_in(monkeypatch: pytest.MonkeyPatch) -> Non
 
     monkeypatch.delenv("PAGERUNNER_CHROMIUM_NO_SANDBOX", raising=False)
     assert "--no-sandbox" not in _chromium_extra_args()
+    assert "--disable-dev-shm-usage" in _chromium_extra_args()  # B-60: tiny /dev/shm on CI runners
     monkeypatch.setenv("PAGERUNNER_CHROMIUM_NO_SANDBOX", "1")
     assert "--no-sandbox" in _chromium_extra_args()

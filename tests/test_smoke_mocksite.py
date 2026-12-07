@@ -143,6 +143,9 @@ def _browse_job(base: str, **overrides: Any) -> dict[str, Any]:
             {"action": "screenshot"},
         ],
         "success_text": "Artikel",
+        # B-60: fail fast on wedged browsers — watchdog fires at timeout_s+30s, well before the
+        # 120s pytest-timeout cap, and (since #120) also kills the playwright driver
+        "timeout_s": 45,
     }
     job.update(overrides)
     return job
