@@ -65,3 +65,13 @@ def test_overlay_library_settings_defaults_and_overrides(tmp_path: Path) -> None
     )
     assert overridden.overlay_library_file == tmp_path / "lib.txt"
     assert overridden.learned_selectors_file == tmp_path / "learned.txt"
+
+
+def test_test_headless_default_follows_display(monkeypatch: pytest.MonkeyPatch) -> None:
+    # B-60: with a DISPLAY (CI main under xvfb-run, Pi) tests launch headful; otherwise headless
+    import conftest
+
+    monkeypatch.delenv("DISPLAY", raising=False)
+    assert conftest._headless_for_tests() is True
+    monkeypatch.setenv("DISPLAY", ":99")
+    assert conftest._headless_for_tests() is False
