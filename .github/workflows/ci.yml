@@ -62,7 +62,7 @@ jobs:
       - name: "pytest (main: unit + integration headful under xvfb; PRs: unit only, both with coverage)"
         run: |
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            xvfb-run -a pytest -q --cov=pagerunner --cov-report=term-missing
+            PAGERUNNER_CHROMIUM_NO_SANDBOX=1 xvfb-run -a pytest -q --cov=pagerunner --cov-report=term-missing
           else
             pytest -q -m "not integration" --cov=pagerunner --cov-report=term-missing
           fi

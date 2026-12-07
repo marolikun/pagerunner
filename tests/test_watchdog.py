@@ -42,11 +42,14 @@ def test_child_pids_and_browser_filter(tmp_path: Path) -> None:
             1001: (me, b"/opt/chrome/chrome --flag\0"),
             1002: (me, b"/usr/bin/python3 -c pass\0"),
             1003: (999999, b"/opt/chrome/chrome\0"),  # not our child
+            1004: (me, b"/usr/bin/node /root/.cache/ms-playwright/driver/package/cli.js\0"),
         },
     )
-    assert sorted(_child_pids(me, str(root))) == [1001, 1002]
+    assert sorted(_child_pids(me, str(root))) == [1001, 1002, 1004]
     assert _is_browser_process(1001, str(root)) is True
     assert _is_browser_process(1002, str(root)) is False
+    # B-60: the playwright driver (node) must be killed too, else the sync API hangs
+    assert _is_browser_process(1004, str(root)) is True
 
 
 def test_kill_browser_children_only_signals_browser_children(
@@ -299,3 +302,12 @@ def test_watchdog_remap_keeps_details_and_original_taxonomy(
     # B-42: evidence must survive the remap
     assert result.error.details.get("original_taxonomy") == "selector_not_found"
     assert result.error.details.get("extracts") == [{"step": 3, "what": "text"}]
+
+
+def test_chromium_args_no_sandbox_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pagerunner.executor.browser import _chromium_extra_args
+
+    monkeypatch.delenv("PAGERUNNER_CHROMIUM_NO_SANDBOX", raising=False)
+    assert "--no-sandbox" not in _chromium_extra_args()
+    monkeypatch.setenv("PAGERUNNER_CHROMIUM_NO_SANDBOX", "1")
+    assert "--no-sandbox" in _chromium_extra_args()

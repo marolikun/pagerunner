@@ -39,19 +39,20 @@ def _child_pids(parent_pid: int, proc_root: str = "/proc") -> list[int]:
 
 
 def _is_browser_process(pid: int, proc_root: str = "/proc") -> bool:
+    """B-60: a killable child is a Chromium process OR the Playwright driver (node) —
+    killing chrome alone leaves the driver alive and the sync API greenlet blocks in
+    select() forever (the 120 s pytest-timeout hangs in CI)."""
     try:
         with open(f"{proc_root}/{pid}/cmdline", "rb") as fh:
             cmdline = fh.read().decode("utf-8", "replace")
     except OSError:
         return False
-    return "chrome" in cmdline
+    return "chrome" in cmdline or "playwright" in cmdline
 
 
 def kill_browser_children(proc_root: str = "/proc") -> int:
-    """SIGKILL all Chromium child processes of this process (watchdog, B-12).
-
-    Returns the number of processes signalled. Best-effort: never raises.
-    """
+    """SIGKILL all Chromium + Playwright driver child processes of this process (watchdog,
+    B-12/B-60). Returns the number of processes signalled. Best-effort: never raises."""
     killed = 0
     for pid in _child_pids(os.getpid(), proc_root):
         if _is_browser_process(pid, proc_root):
@@ -61,6 +62,15 @@ def kill_browser_children(proc_root: str = "/proc") -> int:
             except OSError:
                 continue
     return killed
+
+
+def _chromium_extra_args() -> list[str]:
+    """B-60: CI containers often restrict the Chromium sandbox (user namespaces) — there the
+    browser dies on start and jobs hang until the watchdog. Opt-in via env."""
+    args = ["--disable-blink-features=AutomationControlled"]
+    if os.environ.get("PAGERUNNER_CHROMIUM_NO_SANDBOX", "").lower() in ("1", "true", "yes"):
+        args.append("--no-sandbox")
+    return args
 
 
 @dataclass
@@ -97,7 +107,7 @@ class BrowserSession:
                 headless=settings.headless,
                 user_agent=_USER_AGENT,
                 viewport=vp,
-                args=["--disable-blink-features=AutomationControlled"],
+                args=_chromium_extra_args(),
                 **extra,  # type: ignore[arg-type]
             )
         except Exception:
