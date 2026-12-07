@@ -177,6 +177,7 @@ def test_backlog_refresh_statuses() -> None:
         "B-58",
         "B-61",
         "B-62",
+        "B-63",
     ):
         row = next(line for line in backlog.splitlines() if line.startswith(f"| {row_id} "))
         assert "| done |" in row, row_id
@@ -219,6 +220,7 @@ def test_chunked_readback_patch_extends_result_route() -> None:
 
 
 CHAT_DEFAULTS_PATCH = PATCHES / "orchestrator-result-readback-chat-defaults.patch"
+PARTIAL_HINT_PATCH = PATCHES / "orchestrator-result-readback-partial-hint.patch"
 # verbatim orchestrator route.py at e41f4e8 (incl. the c2da118 long-poll refactor),
 # paste-verified on the Pi — the patch must apply to THIS, not to a synthetic chain
 ROUTE_FIXTURE = REPO / "tests" / "fixtures" / "orchestrator_intake_results_route_e41f4e8.py.txt"
@@ -255,3 +257,19 @@ def test_connector_spec_readback_defaults_are_chat_safe() -> None:
     assert params["part_size"]["schema"]["default"] == 800
     assert "screenshot_parts" in params["part"]["description"]
     assert "truncated" in params["screenshot"]["description"]
+
+
+def test_partial_hint_patch_applies_after_chat_defaults_on_real_route(tmp_path: Path) -> None:
+    import subprocess
+
+    tree = tmp_path / "orch"
+    route = tree / "apps/api/src/api/routers/api/intake/results/[job_id]/route.py"
+    route.parent.mkdir(parents=True)
+    route.write_text(ROUTE_FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    # afba5a4 = e41f4e8 + chat-defaults; the partial-hint patch must apply on top of that
+    subprocess.run(["git", "apply", str(CHAT_DEFAULTS_PATCH)], cwd=tree, check=True)
+    subprocess.run(["git", "apply", "--check", str(PARTIAL_HINT_PATCH)], cwd=tree, check=True)
+    subprocess.run(["git", "apply", str(PARTIAL_HINT_PATCH)], cwd=tree, check=True)
+    text = route.read_text(encoding="utf-8")
+    assert "screenshot_hint" in text
+    assert "index < total - 1" in text
