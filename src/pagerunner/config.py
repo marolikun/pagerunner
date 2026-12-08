@@ -50,6 +50,9 @@ class Settings:
     # Extra bot-wall/captcha pattern file (B-36); None = use the repo-shipped
     # data/bot_wall_patterns.txt when present. Read-only, never self-learned.
     bot_wall_patterns_file: Path | None = None
+    # B-44: evidence retention — artifacts older than this many days are pruned by
+    # `pagerunner artifacts prune` (systemd timer pagerunner-artifacts.timer). 0 = off.
+    artifact_retention_days: int = 90
     allow_login_jobs: bool = False
     allowed_hosts: list[str] = field(default_factory=lambda: ["*"])
     headless: bool = False
@@ -127,6 +130,7 @@ def load_settings(
             if get("PAGE_RUNNER_BOT_WALL_PATTERNS_FILE", "")
             else None
         ),
+        artifact_retention_days=int(get("PAGE_RUNNER_ARTIFACT_RETENTION_DAYS", "90")),
         allow_login_jobs=_parse_bool(get("PAGE_RUNNER_ALLOW_LOGIN_JOBS", "false")),
         allowed_hosts=[
             entry.strip().lower()

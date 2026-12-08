@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily PageRunner artifact retention prune (B-44)
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+Unit=pagerunner-artifacts.service
+
+[Install]
+WantedBy=timers.target

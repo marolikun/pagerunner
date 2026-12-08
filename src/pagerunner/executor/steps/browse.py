@@ -19,6 +19,7 @@ from ...errors import (
     RunnerTimeout,
     SelectorNotFound,
 )
+from ...maintenance import harden_artifact_dir
 from ...models.job import BrowseStep, FormField, Job
 from ...session.credentials import CredentialStore
 from ...session.profile import ProfileStore
@@ -224,7 +225,7 @@ def _extract(
     content = content[offset : offset + max_chars]
     path: str | None = None
     if artifact_dir is not None:
-        artifact_dir.mkdir(parents=True, exist_ok=True)
+        harden_artifact_dir(artifact_dir)  # B-66: mkdir + 0700
         safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
         file_path = artifact_dir / f"{safe_id}.extract.txt"
         with file_path.open("a", encoding="utf-8") as fh:

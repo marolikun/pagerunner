@@ -1,0 +1,18 @@
+[Unit]
+Description=PageRunner evidence-artifact retention prune (B-44)
+After=pagerunner.service
+
+[Service]
+Type=oneshot
+User=pagerunner
+Group=pagerunner
+WorkingDirectory=/opt/pagerunner
+EnvironmentFile=/etc/pagerunner/env
+ExecStart=/opt/pagerunner/.venv/bin/python -m pagerunner artifacts prune
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pagerunner
+
+[Install]
+WantedBy=multi-user.target

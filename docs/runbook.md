@@ -210,6 +210,13 @@ The mock-site checks 3–5 are also automated as integration tests in CI
   chromium re-download with `PLAYWRIGHT_BROWSERS_PATH` on playwright bump → restart →
   health check). Rollback: `sudo git -C /opt/pagerunner reset --hard <sha>` + restart
   (editable install makes rollback instant).
+- **Evidence retention (B-44) + perms (B-66):** artifacts (screenshots/videos/extracts)
+  live in `/var/lib/pagerunner/artifacts`, files `0600`, dir `0700`. The daily systemd
+  timer `pagerunner-artifacts.timer` runs `pagerunner artifacts prune`, deleting artifacts
+  older than `PAGE_RUNNER_ARTIFACT_RETENTION_DAYS` (default 90, `0` = off) from
+  `/etc/pagerunner/env`. Manual: `sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner artifacts prune [--days N]`.
+  Check: `systemctl list-timers pagerunner-artifacts.timer`. The update script installs
+  changed `deploy/*.service|*.timer` units and enables timers automatically.
 - systemd `ReadWritePaths` allows writes only under `/var/lib/pagerunner` and
   `/opt/pagerunner` — new features must not write elsewhere without extending the unit.
 - Stop: `sudo systemctl stop pagerunner` (chromium children are killed via `KillMode=mixed`).

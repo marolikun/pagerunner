@@ -19,6 +19,7 @@ from .errors import RunnerError
 from .health import HealthServer, HealthState
 from .inbound.poller import JobPoller
 from .logging_config import configure_logging
+from .maintenance import prune_artifacts
 from .models.job import REF_NAME_PATTERN
 from .models.result import Result
 from .report.outbox import ResultOutbox, deliver
@@ -153,7 +154,33 @@ def build_parser() -> argparse.ArgumentParser:
     sc_del = sc_actions.add_parser("delete", help="remove a host mapping")
     sc_del.add_argument("host")
     sc_actions.add_parser("list", help="list host -> credential_ref mappings (names only)")
+    art = sub.add_parser("artifacts", help="artifact maintenance (retention B-44, perms B-66)")
+    art_actions = art.add_subparsers(dest="action", required=True)
+    p_prune = art_actions.add_parser(
+        "prune", help="delete evidence artifacts older than the retention (B-44)"
+    )
+    p_prune.add_argument(
+        "--days",
+        type=int,
+        default=None,
+        help="override PAGE_RUNNER_ARTIFACT_RETENTION_DAYS (0 = prune nothing)",
+    )
     return parser
+
+
+def _handle_artifacts(args: argparse.Namespace, settings: Settings) -> int:
+    if args.action == "prune":
+        # B-44: retention prune; names only in the output, never file content
+        days = args.days if args.days is not None else settings.artifact_retention_days
+        deleted = prune_artifacts(settings.artifact_dir, days)
+        print(
+            f"pruned {len(deleted)} artifact(s) older than {days} day(s) "
+            f"from {settings.artifact_dir}"
+        )
+        for name in deleted:
+            print(f"  - {name}")
+        return 0
+    return 2
 
 
 def _handle_credentials(args: argparse.Namespace, settings: Settings) -> int:
@@ -349,6 +376,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_siteprofile(args, settings)
     if args.command == "sitecredential":
         return _handle_sitecredential(args, settings)
+    if args.command == "artifacts":
+        return _handle_artifacts(args, settings)
     if args.job_file is not None:
         raw: Any = json.loads(args.job_file.read_text(encoding="utf-8"))
         result = _execute_once(raw, settings)

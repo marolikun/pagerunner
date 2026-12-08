@@ -27,7 +27,8 @@ Pull-based update of the PageRunner systemd service (run as the repo owner, not 
      pyproject.toml changed                            -> pip install -e <repo>
      playwright version bumped                         -> chromium re-download (shared
                                                           PLAYWRIGHT_BROWSERS_PATH)
-     deploy/pagerunner.service changed                 -> install unit + daemon-reload
+     deploy/*.service|*.timer changed                  -> install units + daemon-reload
+                                                          (+ enable --now for timers)
   3. systemctl restart pagerunner + health check
 
   --repo-dir DIR   repository checkout to update (default: /opt/pagerunner)
@@ -77,7 +78,8 @@ git diff --stat "$OLD_SHA" "$NEW_SHA" || true
 CHANGED="$(git diff --name-only "$OLD_SHA" "$NEW_SHA")"
 REQ_CHANGED="$(printf '%s\n' "$CHANGED" | grep -E '^requirements(-dev)?\.txt$' || true)"
 PYPROJECT_CHANGED="$(printf '%s\n' "$CHANGED" | grep -qx 'pyproject.toml' && echo yes || true)"
-UNIT_CHANGED="$(printf '%s\n' "$CHANGED" | grep -qx 'deploy/pagerunner.service' && echo yes || true)"
+UNITS_CHANGED="$(printf '%s\n' "$CHANGED" | grep -E '^deploy/[^/]+\.(service|timer)$' || true)"
+TIMERS_CHANGED="$(printf '%s\n' "$CHANGED" | grep -E '^deploy/[^/]+\.timer$' || true)"
 PLAYWRIGHT_BUMPED="$(git diff "$OLD_SHA" "$NEW_SHA" -- requirements.txt | grep -E '^[+-]playwright==' || true)"
 
 plan() {
@@ -85,7 +87,7 @@ plan() {
   [[ -n "$REQ_CHANGED" ]] && log "  - pip install -r requirements.txt (changed: $REQ_CHANGED) into $VENV"
   [[ -n "$PYPROJECT_CHANGED" ]] && log "  - pip install -e $REPO_DIR (pyproject.toml changed)"
   [[ -n "$PLAYWRIGHT_BUMPED" ]] && log "  - playwright install chromium (bump detected) into $BROWSERS_PATH"
-  [[ -n "$UNIT_CHANGED" ]] && log "  - install deploy/pagerunner.service + systemctl daemon-reload"
+  [[ -n "$UNITS_CHANGED" ]] && log "  - install changed deploy units + daemon-reload (+ enable timers)"
   log "  - git pull --ff-only origin $BRANCH"
   log "  - systemctl restart pagerunner + health check http://127.0.0.1:8080/health"
   log "rollback afterwards: sudo git -C $REPO_DIR reset --hard $OLD_SHA && sudo systemctl restart pagerunner"
@@ -124,10 +126,18 @@ if [[ -n "$PLAYWRIGHT_BUMPED" ]]; then
   sudo -u pagerunner env PLAYWRIGHT_BROWSERS_PATH="$BROWSERS_PATH" PLAYWRIGHT_NODEJS_PATH=/usr/bin/node \
     "$VENV/bin/python" -m playwright install chromium
 fi
-if [[ -n "$UNIT_CHANGED" ]]; then
-  log "installing systemd unit"
-  sudo install -m 0644 deploy/pagerunner.service /etc/systemd/system/pagerunner.service
+if [[ -n "$UNITS_CHANGED" ]]; then
+  log "installing systemd units"
+  while IFS= read -r unit; do
+    [[ -n "$unit" ]] || continue
+    sudo install -m 0644 "$unit" "/etc/systemd/system/$(basename "$unit")"
+  done <<< "$UNITS_CHANGED"
   sudo systemctl daemon-reload
+  while IFS= read -r timer; do
+    [[ -n "$timer" ]] || continue
+    log "enabling timer $(basename "$timer")"
+    sudo systemctl enable --now "$(basename "$timer")"
+  done <<< "$TIMERS_CHANGED"
 fi
 
 log "restarting pagerunner"
