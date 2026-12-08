@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly PageRunner profile backup (B-47)
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+Unit=pagerunner-profile-backup.service
+
+[Install]
+WantedBy=timers.target

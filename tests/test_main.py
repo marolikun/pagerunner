@@ -351,3 +351,48 @@ def test_artifacts_prune_cli_days_override(
     assert main(["artifacts", "prune", "--days", "0"]) == 0
     assert "pruned 0 artifact(s)" in capsys.readouterr().out
     assert mid.exists()
+
+
+def test_profilebackup_cli_create_list_prune(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import pagerunner.backup as backup_mod
+
+    # hermetic: pretend no browser is running
+    monkeypatch.setattr(backup_mod, "_chromium_running", lambda proc_root="/proc": False)
+    profile = tmp_path / "profile"
+    (profile / "chromium" / "Default").mkdir(parents=True)
+    (profile / "chromium" / "Default" / "Cookies").write_bytes(b"x")
+    (profile / "values.json").write_text('{"name":"secret"}', encoding="utf-8")
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_DIR", str(profile))
+    monkeypatch.setenv("PAGE_RUNNER_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("PAGE_RUNNER_CREDENTIALS_STORE", str(tmp_path / "state" / "credentials.enc"))
+    monkeypatch.setenv("PAGE_RUNNER_PROFILE_BACKUP_KEEP", "4")
+
+    assert main(["profilebackup", "create"]) == 0
+    out = capsys.readouterr().out
+    assert "created" in out and "profile-" in out
+    backups = tmp_path / "state" / "profile-backups"
+    files = list(backups.iterdir())
+    assert len(files) == 1 and files[0].name.endswith(".tar.gz.enc")
+
+    assert main(["profilebackup", "list"]) == 0
+    assert "profile-" in capsys.readouterr().out
+
+    # vault key was created next to the credentials store, 0600
+    import os
+
+    key_file = tmp_path / "state" / "credentials.key"
+    assert key_file.exists()
+    assert (os.stat(key_file).st_mode & 0o777) == 0o600
+
+    assert main(["profilebackup", "prune", "--keep", "0"]) == 0
+    assert "pruned 0 backup(s)" in capsys.readouterr().out
+
+    # restore into a scratch dir (NOT the live profile) roundtrips
+    target = tmp_path / "restored"
+    assert main(["profilebackup", "restore", str(files[0]), "--into", str(target)]) == 0
+    assert (target / "chromium" / "Default" / "Cookies").read_bytes() == b"x"
+    assert not (target / "values.json").exists()

@@ -20,6 +20,24 @@ class Credential:
     password: str
 
 
+def vault_key_path(store_path: Path) -> Path:
+    """Path of the Fernet key belonging to a store file: `<store>.key` next to it."""
+    return store_path.parent / f"{store_path.stem}.key"
+
+
+def load_or_create_vault_key(key_path: Path) -> bytes:
+    """Load the Fernet vault key (create on first use). Key file is 0600, parent dir
+    0700 — the same key encrypts the credential store and the profile backups (B-47)."""
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(key_path.parent, 0o700)
+    if key_path.exists():
+        return key_path.read_bytes().strip()
+    key = Fernet.generate_key()
+    key_path.write_bytes(key + b"\n")
+    os.chmod(key_path, 0o600)
+    return key
+
+
 class CredentialStore:
     """Encrypted-at-rest local credential store (Fernet / AES-GCM).
 
@@ -31,17 +49,10 @@ class CredentialStore:
 
     def __init__(self, store_path: Path) -> None:
         self.store_path = store_path
-        self.key_path = store_path.parent / f"{store_path.stem}.key"
+        self.key_path = vault_key_path(store_path)
 
     def _ensure_key(self) -> bytes:
-        self.store_path.parent.mkdir(parents=True, exist_ok=True)
-        os.chmod(self.store_path.parent, 0o700)
-        if self.key_path.exists():
-            return self.key_path.read_bytes().strip()
-        key = Fernet.generate_key()
-        self.key_path.write_bytes(key + b"\n")
-        os.chmod(self.key_path, 0o600)
-        return key
+        return load_or_create_vault_key(self.key_path)
 
     def _load(self) -> dict[str, dict[str, Any]]:
         if not self.store_path.exists():
