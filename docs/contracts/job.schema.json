@@ -586,6 +586,20 @@
       "title": "Viewport Height",
       "type": "integer"
     },
+    "watch_name": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Watch Name"
+    },
     "watch_selector": {
       "anyOf": [
         {

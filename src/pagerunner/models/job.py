@@ -180,8 +180,12 @@ class Job(BaseModel):
     viewport_width: int = Field(default=1280, ge=320, le=3840)
     viewport_height: int = Field(default=800, ge=240, le=2160)
     # B-21 monitor jobs: watch the page (or a subtree) and report whether it changed
-    # since the stored baseline. Baseline lives on the Pi (<state_dir>/monitor/<job_id>.*),
+    # since the stored baseline. Baseline lives on the Pi (<state_dir>/monitor/<watch>.*),
     # never in the cloud — the result carries only hashes/counts, no page content.
+    # `watch_name` is the STABLE baseline key across polls (job_id must be fresh per
+    # enqueue — intake answers 409 on duplicates, and --job-file dedupes via
+    # processed.json); defaults to job_id for one-shot runs.
+    watch_name: str | None = Field(default=None, max_length=64, pattern=REF_NAME_PATTERN)
     watch_selector: str | None = Field(default=None, min_length=1, max_length=512)
     watch_what: Literal["text", "html"] = "text"
     watch_max_chars: int = Field(default=100_000, ge=100, le=1_000_000)

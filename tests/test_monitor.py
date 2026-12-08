@@ -90,6 +90,7 @@ def test_first_run_creates_baseline_and_reports_unchanged(tmp_path: Path) -> Non
     assert set(info) == {
         "changed",
         "baseline_created",
+        "watch_name",
         "what",
         "selector",
         "chars",
@@ -174,3 +175,19 @@ def test_monitor_model_validation() -> None:
                 },
             }
         )
+
+
+def test_watch_name_shares_baseline_across_fresh_job_ids(tmp_path: Path) -> None:
+    # production path: every poll enqueues a FRESH job_id (intake 409 on duplicates) —
+    # the baseline must key on watch_name, not job_id, or every run would create a
+    # new baseline (seen live: --job-file re-run was deduped via processed.json)
+    state = tmp_path / "state"
+    _run("v1", tmp_path, state, job_id="poll-0001", watch_name="prices")
+    info = _run("v1", tmp_path, state, job_id="poll-0002", watch_name="prices")
+    assert info["baseline_created"] is False
+    assert info["changed"] is False
+    assert info["watch_name"] == "prices"
+    assert info["baseline_path"].endswith("prices.text.txt")
+    info2 = _run("v2", tmp_path, state, job_id="poll-0003", watch_name="prices")
+    assert info2["changed"] is True
+    assert info2["baseline_created"] is False
