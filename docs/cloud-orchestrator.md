@@ -114,9 +114,12 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
    array of job summaries newest-first (job_id, type, status, error_taxonomy/message,
    final_url, started/finished_at, has_screenshot, screenshot_parts) — metadata only, no
    screenshot bytes, gateway-safe. Orchestrator-Implementierung als Patch
-   `tools/patches/orchestrator-job-list.patch` (GET-Handler im Intake-Jobs-Router +
-   `db/accessors`-Abfrage auf `results`), dann Studio-Connector re-importieren → neues
-   MCP-Tool `list_pagerunner_jobs` im Chat.
+   `tools/patches/orchestrator-job-list.patch` (GET-Handler `list_pagerunner_jobs` in
+   `apps/api/src/api/routers/api/intake/jobs.py` + `list_recent()` in
+   `packages/py/db/src/db/accessors/result.py`; gegen den echten bf68a89-Stand gebaut,
+   Fixture-getestet), dann Studio-Connector re-importieren → neues MCP-Tool
+   `list_pagerunner_jobs` im Chat. Deploy-Ablauf wie gehabt: Patch im Orchestrator-Clone
+   `git apply --check` → apply → commit → push → `mistral apps deploy --yes --json`.
 
 ## Follow-up order after the cloud queue exists
 

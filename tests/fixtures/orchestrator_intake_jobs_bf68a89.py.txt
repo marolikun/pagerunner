@@ -1,0 +1,73 @@
+"""POST /api/intake/jobs — enqueue a PageRunner job from chat/agents/workflows.
+
+Gateway-authenticated only (see the package docstring); the runner-facing ``POST /api/jobs``
+stays contract-key protected. This route is part of the OpenAPI spec with
+``operation_id="enqueue_pagerunner_job"`` so Studio HTTP connectors import it as an MCP tool
+named after the operationId.
+"""
+
+from typing import Any
+
+from db.accessors.job import DuplicateJobError, enqueue
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+router = APIRouter()
+
+# Stage C1 also at intake: banking/payment URLs are always rejected, even before the Pi sees
+# the job. Mirrors the runner-side guard in marolikun/pagerunner validator.py.
+_FORBIDDEN_URL_PARTS = (
+    "banking",
+    "online-banking",
+    "payment",
+    "payments",
+    "checkout",
+    "bezahlen",
+)
+
+# Natural-language type aliases from chat/agents (the runner validator only accepts the
+# canonical literals "form_submit"/"screenshot"/"browse"): normalize before enqueue.
+_TYPE_ALIASES = {
+    "form": "form_submit",
+    "formular": "form_submit",
+    "formularausfuellen": "form_submit",
+    "shot": "screenshot",
+    # B-37 browse/navigate (runner canonical type "browse"):
+    "navigate": "browse",
+    "navigation": "browse",
+    "navigieren": "browse",
+    "browsen": "browse",
+}
+
+
+class IntakeJobRequest(BaseModel):
+    """Intake envelope: the full job object lives in ``payload``."""
+
+    job_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    type: str = Field(min_length=1, max_length=64)
+    url: str = Field(min_length=1, max_length=2048)
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("", status_code=201, operation_id="enqueue_pagerunner_job")
+async def enqueue_intake_job(body: IntakeJobRequest) -> dict[str, str]:
+    payload = dict(body.payload)
+    # normalize case-insensitively; unknown types fall through lowercased (the runner
+    # validator only accepts the lowercase canonical literals and rejects the rest)
+    envelope_type = _TYPE_ALIASES.get(body.type.strip().lower(), body.type.strip().lower())
+    payload.setdefault("job_id", body.job_id)
+    payload.setdefault("type", envelope_type)
+    payload_type = str(payload["type"]).strip().lower()
+    payload["type"] = _TYPE_ALIASES.get(payload_type, payload_type)
+    payload.setdefault("url", body.url)
+    if payload["job_id"] != body.job_id:
+        raise HTTPException(status_code=422, detail="payload.job_id must match job_id")
+    if any(part in body.url.lower() for part in _FORBIDDEN_URL_PARTS):
+        raise HTTPException(
+            status_code=422, detail="stage C1: banking/payment URLs are always rejected"
+        )
+    try:
+        await enqueue(body.job_id, payload)
+    except DuplicateJobError:
+        raise HTTPException(status_code=409, detail=f"job_id already queued: {body.job_id}") from None
+    return {"queued": body.job_id}
