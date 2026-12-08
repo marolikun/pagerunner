@@ -206,3 +206,33 @@ def test_check_bot_wall_none_library_is_noop() -> None:
 def test_check_bot_wall_clean_page_passes() -> None:
     page: Any = FakePage(frames=[FakeFrame(url="https://example.com/", text="hello world")])
     check_bot_wall(page, _library(), context="after step 1")
+
+
+class _LateUrlFrame:
+    """Simulates a frameset child frame whose URL is only committed once its document
+    has loaded (frame.url is still empty right after the top page's domcontentloaded)."""
+
+    def __init__(self, url_once_loaded: str, text: str) -> None:
+        self.url = ""
+        self._url_once_loaded = url_once_loaded
+        self._text = text
+
+    def inner_text(self, selector: str, timeout: int | None = None) -> str:
+        self.url = self._url_once_loaded  # committed by the time the DOM read returns
+        return self._text
+
+
+def test_scan_upgrades_text_hit_to_captcha_frame_when_url_commits_late() -> None:
+    # live case from the Pi (2026-12-08, job b36-live-capframe-0001): the widget frame's
+    # text matched before its /captcha/ URL was visible — the post-read URL re-check
+    # must still classify it as captcha_frame
+    page: Any = FakePage(
+        frames=[
+            FakeFrame(url="http://127.0.0.1:8765/captcha_frame.html", text=""),
+            _LateUrlFrame("http://127.0.0.1:8765/captcha/widget.html", "Verify you are human"),  # type: ignore[list-item]
+        ]
+    )
+    hit = scan_page(page, _library())
+    assert hit is not None
+    assert hit.kind == "captcha_frame"
+    assert "/captcha/" in hit.location
