@@ -236,3 +236,40 @@ muss mit dem Orchestrator-Repo koordiniert werden.
 - **Idempotenz-Guard:** `skip_if_text_visible` — wenn der Text vor dem Submit schon sichtbar ist (Bestätigung einer früheren Runde), bricht der Job mit Taxonomie `already_submitted` ab statt erneut zu submitten.
 - **Klärung „musste doppelt angegeben werden“:** Hat ein Job einen `auth`-Block, braucht **der auth-Block sein eigenes** Success-Signal (`success_text`/`success_url_contains`/`success_any_change` *innerhalb* von `auth`) — zusätzlich zum form-level Signal des Jobs. Die Validierungsfehler sagen das jetzt explizit. `steps` in einem `form_submit`-Job → klarer Fehler: `use type "browse"`.
 - **Test-Fixture:** `mocksite/petition.html` → `petition_done.html` („Jetzt fehlt nur noch ein Klick“, kein „Vielen Dank“-Literal) + Smoke-Tests (any_change success, url_contains success, guard → `already_submitted`).
+
+## B-36: Bot-Wall- / Captcha-Erkennung (früh, sauber, nie loopen)
+
+Motiv: Referenzfall `campact-verbrenner-0041` (2026-11-30) — nach dem Submit erschien ein
+Friendly-Captcha-Frame (`https://eu.frcapi.com/api/v2/captcha/widget?origin=…`) und der Job
+starb mit irreführendem `selector_not_found` im Captcha-Frame. zeit.de erkennt die
+Automatisierung ebenfalls als Bot-Wall.
+
+**Verhalten (alle Job-Typen):** Nach der Navigation, nach Login, nach dem Cookie-Banner und
+nach **jedem** Browse-Step scannt der Runner die Seite (`executor/botwalls.py`):
+
+- **Frame-URLs:** jeder Frame, dessen URL ein Captcha-/Challenge-Muster enthält
+  (Built-ins: `frcapi.com`, `hcaptcha.com`, `google.com/recaptcha`, `challenges.cloudflare.com`,
+  `datadome.co`, `arkoselabs.com`, `perimeterx.`, `kasada.io`, `/captcha/widget`, `/captcha/`)
+  → Abbruch mit Taxonomie **`captcha_unsolvable`**.
+- **Sichtbarer Text** (Hauptframe + alle Frames): Bot-Wall-Phrasen („checking your browser“,
+  „verify you are human“, „unusual traffic“, „attention required“, …) → Abbruch mit
+  **`bot_detection`**.
+
+Beide Fehler tragen `details.bot_wall = {kind, pattern, location, context}` (was hat wo
+angeschlagen) und der Evidence-Screenshot wird wie gehabt mitgeliefert (B-42: gedeckelt).
+
+**Regel für Agenten/Orchestrator: nie retrys gegen `bot_detection`/`captcha_unsolvable`** —
+sofort stoppen und an den Menschen melden (Stage B). Das ist in `docs/agent-task-loop.md`
+als stehende Regel hinterlegt.
+
+**Pattern-Datei:** `data/bot_wall_patterns.txt` (Repo, auf dem Pi `/opt/pagerunner/data/…`),
+Format `url: <substring>` / `text: <substring>` (case-insensitive), `# `-Kommentare.
+Override: `PAGE_RUNNER_BOT_WALL_PATTERNS_FILE` in `/etc/pagerunner/env`. Anders als die
+Overlay-Bibliothek ist die Datei **read-only** — der Runner lernt Bot-Wall-Muster nie
+selbst (False-Positive würden Jobs abbrechen). Bare Wörter wie „captcha“ gehören nicht in
+`text:`-Pattern (Artikel über Captchas), in `url:`-Pattern dagegen schon (Frame mit
+`/captcha/` im URL ist ein Widget).
+
+**Profil-Wärmung** (Doku, manueller Schritt): headful Chromium unter Xvfb mit persistentem
+Profil (`<profile_dir>/chromium`), gleiche Home-IP, menschenähnliches Timing — nie zwei
+Browser auf einem Profil (Service stoppen für manuelles Vorbrowsen).

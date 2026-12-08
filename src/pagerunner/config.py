@@ -47,6 +47,9 @@ class Settings:
     # Where the runner persists selectors it learns at runtime (self-learning overlay
     # library); None = <state_dir>/learned_overlay_selectors.txt.
     learned_selectors_file: Path | None = None
+    # Extra bot-wall/captcha pattern file (B-36); None = use the repo-shipped
+    # data/bot_wall_patterns.txt when present. Read-only, never self-learned.
+    bot_wall_patterns_file: Path | None = None
     allow_login_jobs: bool = False
     allowed_hosts: list[str] = field(default_factory=lambda: ["*"])
     headless: bool = False
@@ -117,6 +120,11 @@ def load_settings(
         learned_selectors_file=(
             Path(get("PAGE_RUNNER_LEARNED_SELECTORS_FILE", "")).expanduser()
             if get("PAGE_RUNNER_LEARNED_SELECTORS_FILE", "")
+            else None
+        ),
+        bot_wall_patterns_file=(
+            Path(get("PAGE_RUNNER_BOT_WALL_PATTERNS_FILE", "")).expanduser()
+            if get("PAGE_RUNNER_BOT_WALL_PATTERNS_FILE", "")
             else None
         ),
         allow_login_jobs=_parse_bool(get("PAGE_RUNNER_ALLOW_LOGIN_JOBS", "false")),

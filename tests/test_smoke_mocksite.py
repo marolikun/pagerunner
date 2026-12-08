@@ -588,3 +588,74 @@ def test_form_submit_skip_if_text_visible_blocks_resubmit(
     result = run_job(job, settings, store=store, rng=rng)
     assert result.status == "failed"
     assert result.error is not None and result.error.taxonomy == "already_submitted"
+
+
+def test_screenshot_job_on_botwall_page_reports_bot_detection(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    # B-36: a bot-wall text page must abort cleanly with `bot_detection` (not hang or
+    # selector_not_found), and the evidence screenshot must still be captured
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = {
+        "job_id": "smoke-botwall-0001",
+        "type": "screenshot",
+        "url": f"{mocksite_base}/botwall.html",
+        "timeout_s": 30,
+    }
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "bot_detection"
+    assert result.error.details["bot_wall"]["kind"] == "bot_wall_text"
+    assert result.screenshot is not None
+    assert Path(result.screenshot).is_file()
+
+
+def test_browse_job_on_captcha_frame_page_reports_captcha_unsolvable(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    # B-36 reference case (campact-verbrenner-0041): a captcha provider frame (here the
+    # mock /captcha/widget.html) must abort with `captcha_unsolvable`, never retried
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-capframe-0001",
+        url=f"{mocksite_base}/captcha_frame.html",
+        steps=[{"action": "wait_for_text", "text": "Petition"}],
+        timeout_s=30,
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "captcha_unsolvable"
+    assert result.error.details["bot_wall"]["kind"] == "captcha_frame"
+    assert result.screenshot is not None
+    assert Path(result.screenshot).is_file()
+
+
+def test_browse_job_on_clean_page_is_not_flagged_as_botwall(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    # B-36 guard against false positives: a normal page mentioning nothing bot-wall-ish
+    # must pass the scan (the whole browse chain succeeds)
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    result = run_job(
+        _browse_job(mocksite_base, job_id="smoke-clean-0001"), settings, store=store, rng=rng
+    )
+    assert result.status == "success"
+    assert result.error is None

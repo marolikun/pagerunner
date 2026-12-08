@@ -18,6 +18,7 @@ from playwright.sync_api import Page, ViewportSize
 
 from .config import Settings
 from .errors import RunnerError, RunnerTimeout
+from .executor.botwalls import BotWallLibrary
 from .executor.browser import BrowserSession
 from .executor.overlays import OverlayLibrary
 from .executor.steps.browse import run_browse
@@ -196,6 +197,7 @@ def _execute(
         raise RunnerError(f"browser session failed to start: {exc}") from exc
     mask_selectors = job.auth.mask_selectors if job.auth is not None else []
     library = OverlayLibrary.from_settings(settings)
+    botwalls = BotWallLibrary.from_settings(settings)  # B-36
     site_profiles = SiteProfileStore(settings.profile_dir)
     watchdog = _Watchdog(
         session, job.timeout_s + _WATCHDOG_GRACE_S, job=job
@@ -203,7 +205,7 @@ def _execute(
     watchdog.start()
     try:
         if job.type == "screenshot":
-            run_screenshot(session.page, job, store, rng, library=library)
+            run_screenshot(session.page, job, store, rng, library=library, botwalls=botwalls)
         elif job.type == "browse":
             run_browse(
                 session.page,
@@ -215,6 +217,7 @@ def _execute(
                 site_profiles=site_profiles,
                 extracts=extracts,
                 artifact_dir=settings.artifact_dir,
+                botwalls=botwalls,
             )
         else:
             run_form_submit(
@@ -225,6 +228,7 @@ def _execute(
                 credentials=credentials,
                 library=library,
                 site_profiles=site_profiles,
+                botwalls=botwalls,
             )
         screenshot = _capture_screenshot(
             session.page, settings, job, mask_selectors, timeout_ms=_SCREENSHOT_TIMEOUT_MS
