@@ -1,0 +1,33 @@
+# PageRunner bot-wall / captcha detection patterns (B-36)
+# =========================================================
+# One pattern per line, with a prefix:
+#
+#   url: <substring>   matched case-insensitively against the URL of EVERY frame
+#                      (iframe). A hit means a captcha/challenge provider frame is on the
+#                      page -> job aborts with taxonomy `captcha_unsolvable`.
+#   text: <substring>  matched case-insensitively against the visible text of the main
+#                      frame AND every child frame. A hit -> taxonomy `bot_detection`.
+#
+# Lines starting with "# " are comments, blank lines are ignored, lines without a known
+# prefix are ignored. Duplicates (incl. the built-ins in
+# src/pagerunner/executor/botwalls.py) are removed.
+#
+# On the Pi this file lives at /opt/pagerunner/data/bot_wall_patterns.txt (editable
+# install, updated via `git pull`). To use a different file instead, set
+#   PAGE_RUNNER_BOT_WALL_PATTERNS_FILE=/path/to/patterns.txt
+# in /etc/pagerunner/env.
+#
+# IMPORTANT: this file is READ-ONLY for the runner (no self-learning, unlike the overlay
+# library) — a false positive aborts a job, so only add phrases that are unambiguous
+# bot-wall signals on the sites you target. Keep bare words like "captcha" OUT of text
+# patterns (news articles about captchas would false-positive); frame-URL patterns are
+# safe because a frame with /captcha/ in its URL is a widget.
+
+# --- extra frame-URL signals beyond the built-ins ---
+# url: eu.frcapi.com
+# url: /api/v2/captcha/
+
+# --- extra text signals beyond the built-ins (German bot-wall phrases) ---
+# text: bitte bestätigen sie, dass sie ein mensch sind
+# text: sicherheitsüberprüfung
+# text: unübliche aktivität

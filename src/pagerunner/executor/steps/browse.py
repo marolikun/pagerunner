@@ -23,6 +23,7 @@ from ...models.job import BrowseStep, FormField, Job
 from ...session.credentials import CredentialStore
 from ...session.profile import ProfileStore
 from ...session.site_profiles import SiteProfileStore
+from ..botwalls import BotWallLibrary, check_bot_wall
 from ..human import human_pause, humanize_motion
 from ..overlays import OverlayLibrary
 from .form_submit import _accept_cookies, _fill_field, _navigate, _verify_success
@@ -49,6 +50,7 @@ def run_browse(
     site_profiles: SiteProfileStore | None = None,
     extracts: list[dict[str, Any]] | None = None,
     artifact_dir: Path | None = None,
+    botwalls: BotWallLibrary | None = None,
 ) -> None:
     """browse job (B-37): navigate -> optional login (C2) -> cookie banner -> verified steps.
 
@@ -56,14 +58,21 @@ def run_browse(
     so an explicit "screenshot" step is an accepted no-op marker. B-40 "extract" steps
     append read-back records to ``extracts`` (full clamped text goes to the artifact file
     under ``artifact_dir`` when given).
+
+    B-36: after navigation/login/cookie banner and after EVERY step the page is scanned
+    for bot walls / captcha frames — a wall appearing mid-flow (e.g. after a submit or
+    goto step) aborts with `bot_detection`/`captcha_unsolvable` instead of a confusing
+    selector_not_found on the challenge page.
     """
-    _navigate(page, job)
+    _navigate(page, job, botwalls=botwalls)
     if job.auth is not None:
         if credentials is None:
             raise RunnerError("internal error: auth job without credential store")
         run_login(page, job.auth, credentials, rng, job.timeout_s)
+        check_bot_wall(page, botwalls, context="after login")
     humanize_motion(page, rng)
     _accept_cookies(page, job, rng, library=library)
+    check_bot_wall(page, botwalls, context="after cookie banner")
     host = urlsplit(str(job.url)).hostname
     for index, step in enumerate(job.steps, start=1):
         _run_step(
@@ -79,7 +88,9 @@ def run_browse(
             artifact_dir=artifact_dir,
         )
         human_pause(rng)
+        check_bot_wall(page, botwalls, context=f"after step {index} ({step.action})")
     humanize_motion(page, rng)
+    check_bot_wall(page, botwalls, context="before success verification")
     if job.success_text or job.success_url_contains:
         _verify_success(page, job)
 

@@ -95,7 +95,12 @@ def test_screenshot_job_dispatches_to_run_screenshot(
     )
 
     def _fake_run_screenshot(
-        page: object, job: object, store: object, rng: object, library: object = None
+        page: object,
+        job: object,
+        store: object,
+        rng: object,
+        library: object = None,
+        botwalls: object = None,
     ) -> None:
         calls["job_id"] = job.job_id  # type: ignore[attr-defined]
 
@@ -172,7 +177,9 @@ def test_launch_receives_job_viewport(monkeypatch: pytest.MonkeyPatch, settings:
 
     monkeypatch.setattr(runner_mod.BrowserSession, "launch", classmethod(_fake_launch))
     monkeypatch.setattr(
-        runner_mod, "run_screenshot", lambda page, job, store, rng, library=None: None
+        runner_mod,
+        "run_screenshot",
+        lambda page, job, store, rng, library=None, botwalls=None: None,
     )
     raw = {
         "job_id": "vp-unit",

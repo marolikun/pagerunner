@@ -16,7 +16,9 @@ venv/
 .env.*
 data/*
 # ...except the shipped overlay/cookie-banner selector library (seed for the auto-accept)
+# and the bot-wall/captcha pattern seed (B-36)
 !data/overlay_selectors.txt
+!data/bot_wall_patterns.txt
 artifacts/
 *.log
 .coverage

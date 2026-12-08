@@ -24,6 +24,7 @@ from ...models.job import CaptchaStep, FormField, Job
 from ...session.credentials import CredentialStore
 from ...session.profile import ProfileStore
 from ...session.site_profiles import SiteProfileStore
+from ..botwalls import BotWallLibrary, check_bot_wall
 from ..human import human_pause, humanize_motion
 from ..overlays import (
     BUILTIN_ACCEPT_ALL_SELECTORS,
@@ -57,15 +58,18 @@ def run_form_submit(
     credentials: CredentialStore | None = None,
     library: OverlayLibrary | None = None,
     site_profiles: SiteProfileStore | None = None,
+    botwalls: BotWallLibrary | None = None,
 ) -> None:
     """Navigate → optional login (C2) → cookie banner → fields → captcha → submit → verify."""
-    _navigate(page, job)
+    _navigate(page, job, botwalls=botwalls)
     if job.auth is not None:
         if credentials is None:
             raise RunnerError("internal error: auth job without credential store")
         run_login(page, job.auth, credentials, rng, job.timeout_s)
+        check_bot_wall(page, botwalls, context="after login")  # B-36
     humanize_motion(page, rng)
     _accept_cookies(page, job, rng, library=library)
+    check_bot_wall(page, botwalls, context="after cookie banner")  # B-36
     host = urlsplit(str(job.url)).hostname
     for form_field in job.fields:
         _fill_field(
@@ -86,10 +90,11 @@ def run_form_submit(
     before = _page_fingerprint(page) if job.success_any_change else None
     if job.submit_selector is not None:
         _submit(page, job.submit_selector, rng)
+    check_bot_wall(page, botwalls, context="after submit")  # B-36
     _verify_success(page, job, before)
 
 
-def _navigate(page: Page, job: Job) -> None:
+def _navigate(page: Page, job: Job, *, botwalls: BotWallLibrary | None = None) -> None:
     timeout_ms = job.timeout_s * 1000
     try:
         response = page.goto(str(job.url), wait_until="domcontentloaded", timeout=timeout_ms)
@@ -101,6 +106,7 @@ def _navigate(page: Page, job: Job) -> None:
         raise BotDetection("HTTP 403 on navigation — possible bot detection")
     if response is not None and response.status >= 400:
         raise NetworkFailure(f"HTTP {response.status} on navigation to {job.url}")
+    check_bot_wall(page, botwalls, context=f"navigation to {job.url}")  # B-36
 
 
 def _accept_cookies(
