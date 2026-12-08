@@ -16,6 +16,9 @@ class ErrorPayload(BaseModel):
 
 class Result(BaseModel):
     job_id: str
+    # B-67: job type echoed into the result so the orchestrator's list_pagerunner_jobs can
+    # show it (the route reads payload["type"]). Optional: old cached results lack it.
+    type: str | None = None
     status: Literal["success", "failed", "stage_b_required"]
     error: ErrorPayload | None = None
     screenshot: str | None = None

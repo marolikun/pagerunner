@@ -521,6 +521,8 @@ def _worker_loop(
         cached = maybe_skip_duplicate(raw, settings.state_dir)
         if cached is not None:
             result = cached
+            if result.type is None and raw.get("type"):
+                result.type = str(raw["type"])  # B-67: backfill type for old cached results
             logger.info("duplicate job skipped", extra={"job_id": result.job_id})
         else:
             result = run_job(raw, settings, profile_subdir=profile_subdir)
