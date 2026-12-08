@@ -8,6 +8,14 @@ version = "0.1.0"
 description = "Outbound-only local browser-automation runner (Python + Playwright/Chromium)"
 readme = "README.md"
 requires-python = ">=3.12"
+license = { text = "MIT" }
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Monitoring",
+]
 dependencies = [
     "playwright>=1.65,<2",
     "pydantic>=2.14,<3",

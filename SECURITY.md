@@ -40,7 +40,7 @@ pinned (`requirements.txt` / `requirements-dev.txt`) and watched by Dependabot.
 - CI runs ruff, black, mypy, pytest (incl. browser integration tests), coverage and a
   gitleaks secret scan on every push/PR; the CI token is read-only.
 - Pre-commit hooks include `detect-private-key` and `detect-aws-credentials`.
-- Branch protection on `main` (pull request + required status check `test`, no force
+- Branch protection on `main` (pull request + required status check `unit` (workflow `ci`), no force
   pushes, no deletions) is configured in repository settings.
 - The browser session runs with a normal user agent, `navigator.webdriver` neutralized
   and a persistent local profile; all reporting is outbound HTTPS with bearer auth.

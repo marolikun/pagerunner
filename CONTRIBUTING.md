@@ -19,7 +19,7 @@ Requires Python 3.12+.
    (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`).
 3. Open a pull request against `main` using the PR template. CI (ruff, black, mypy,
    pytest incl. integration tests, coverage, gitleaks) must be green; `main` is
-   protected and requires the `test` status check.
+   protected and requires the `unit` status check (workflow `ci`).
 4. Merge via **squash** (keeps history linear; head branches are auto-deleted).
 
 ## Code style
