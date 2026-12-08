@@ -55,7 +55,8 @@ start/stop (§4/§6), acceptance checks incl. `ss -tlnp` (§5), update via
 ## Workflow
 
 Feature branch `vibe/<short-slug>`, Conventional Commits (`feat:`/`fix:`/`docs:`/…), PR
-against `main` with the PR template; CI must be green — PR runs are unit-only
-(ruff, black, mypy, pytest `-m "not integration"`, coverage, gitleaks, no chromium
-download), pushes to `main` run the full suite incl. integration tests (headful under `xvfb-run`, B-60); merge via
-squash. See `CONTRIBUTING.md`.
+against `main` with the PR template; CI must be green — the required `unit` job
+(ruff, black, mypy, pytest `-m "not integration"` with coverage gate, gitleaks; ~4 min, no
+chromium) runs on PRs and main; browser integration tests run in a separate NON-BLOCKING
+`integration` job on main pushes only (headful under `xvfb-run`, B-60); merge via squash.
+See `CONTRIBUTING.md`.
