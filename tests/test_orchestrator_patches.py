@@ -291,3 +291,27 @@ def test_spec_has_list_pagerunner_jobs_operation() -> None:
     item = get_op["responses"]["200"]["content"]["application/json"]["schema"]["items"]
     assert set(item["required"]) == {"job_id", "status"}
     assert "has_screenshot" in item["properties"]
+
+
+JOB_LIST_PATCH = PATCHES / "orchestrator-job-list.patch"
+JOBS_FIXTURE = REPO / "tests" / "fixtures" / "orchestrator_intake_jobs_bf68a89.py.txt"
+RESULT_ACC_FIXTURE = REPO / "tests" / "fixtures" / "orchestrator_db_accessors_result_bf68a89.py.txt"
+
+
+def test_job_list_patch_applies_on_real_bf68a89_files(tmp_path: Path) -> None:
+    import subprocess
+
+    tree = tmp_path / "orch"
+    jobs = tree / "apps/api/src/api/routers/api/intake/jobs.py"
+    acc = tree / "packages/py/db/src/db/accessors/result.py"
+    jobs.parent.mkdir(parents=True)
+    acc.parent.mkdir(parents=True)
+    jobs.write_text(JOBS_FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    acc.write_text(RESULT_ACC_FIXTURE.read_text(encoding="utf-8"), encoding="utf-8")
+    subprocess.run(["git", "apply", "--check", str(JOB_LIST_PATCH)], cwd=tree, check=True)
+    subprocess.run(["git", "apply", str(JOB_LIST_PATCH)], cwd=tree, check=True)
+    jobs_text = jobs.read_text(encoding="utf-8")
+    acc_text = acc.read_text(encoding="utf-8")
+    assert 'operation_id="list_pagerunner_jobs"' in jobs_text  # B-45 GET handler
+    assert "list_recent" in jobs_text
+    assert "async def list_recent" in acc_text  # B-45 db accessor

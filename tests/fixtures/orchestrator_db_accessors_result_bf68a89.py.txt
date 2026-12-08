@@ -1,0 +1,36 @@
+"""Accessor for the results table."""
+
+import json
+from typing import Any
+
+from db import engine
+from db.models.result import ResultRow
+from sqlalchemy import select
+
+
+async def store(job_id: str, payload: dict[str, Any], screenshot: bytes | None) -> None:
+    async with engine.get_session_maker()() as session:
+        session.add(
+            ResultRow(
+                job_id=job_id,
+                payload=json.dumps(payload),
+                screenshot=screenshot,
+            )
+        )
+        await session.commit()
+
+
+async def get_latest(job_id: str) -> tuple[dict[str, Any], bytes | None] | None:
+    """Newest stored result for a job_id as (payload, screenshot bytes); None when absent."""
+    async with engine.get_session_maker()() as session:
+        row = (
+            await session.execute(
+                select(ResultRow)
+                .where(ResultRow.job_id == job_id)
+                .order_by(ResultRow.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    if row is None:
+        return None
+    return json.loads(row.payload), row.screenshot

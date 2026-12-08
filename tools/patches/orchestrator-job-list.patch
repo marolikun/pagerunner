@@ -1,0 +1,69 @@
+diff --git a/apps/api/src/api/routers/api/intake/jobs.py b/apps/api/src/api/routers/api/intake/jobs.py
+index e9c5545..f001936 100644
+--- a/apps/api/src/api/routers/api/intake/jobs.py
++++ b/apps/api/src/api/routers/api/intake/jobs.py
+@@ -11,2 +11,3 @@ from typing import Any
+ from db.accessors.job import DuplicateJobError, enqueue
++from db.accessors.result import list_recent
+ from fastapi import APIRouter, HTTPException
+@@ -73 +74,28 @@ async def enqueue_intake_job(body: IntakeJobRequest) -> dict[str, str]:
+     return {"queued": body.job_id}
++
++
++@router.get("", operation_id="list_pagerunner_jobs")
++async def list_intake_jobs(limit: int = 20, status: str | None = None) -> list[dict[str, Any]]:
++    """B-45 job history: newest first, metadata only (never screenshot bytes). Matches the
++    OpenAPI spec (docs/orchestrator-intake.openapi.json in marolikun/pagerunner)."""
++    if not 1 <= limit <= 100:
++        raise HTTPException(status_code=422, detail="limit must be 1..100")
++    if status is not None and status not in ("success", "failed", "stage_b_required"):
++        raise HTTPException(status_code=422, detail="status must be success|failed|stage_b_required")
++    out: list[dict[str, Any]] = []
++    for payload, has_shot in await list_recent(limit=limit, status=status):
++        err = payload.get("error") or {}
++        out.append(
++            {
++                "job_id": payload.get("job_id"),
++                "type": payload.get("type"),
++                "status": payload.get("status"),
++                "error_taxonomy": err.get("taxonomy"),
++                "error_message": err.get("message"),
++                "final_url": payload.get("final_url"),
++                "started_at": payload.get("started_at"),
++                "finished_at": payload.get("finished_at"),
++                "has_screenshot": has_shot,
++            }
++        )
++    return out
+diff --git a/packages/py/db/src/db/accessors/result.py b/packages/py/db/src/db/accessors/result.py
+index a2a822b..7e3968e 100644
+--- a/packages/py/db/src/db/accessors/result.py
++++ b/packages/py/db/src/db/accessors/result.py
+@@ -36 +36,27 @@ async def get_latest(job_id: str) -> tuple[dict[str, Any], bytes | None] | None:
+     return json.loads(row.payload), row.screenshot
++
++
++async def list_recent(limit: int = 20, status: str | None = None) -> list[tuple[dict[str, Any], bool]]:
++    """B-45: newest results first as (payload, has_screenshot) — metadata only, screenshot
++    bytes are NOT loaded (use get_latest for a full readback). The optional status filter is
++    applied on the parsed payload (payload column is stored as JSON text)."""
++    async with engine.get_session_maker()() as session:
++        rows = (
++            await session.execute(
++                select(
++                    ResultRow.payload,
++                    ResultRow.screenshot.is_not(None),
++                )
++                .order_by(ResultRow.created_at.desc())
++                .limit(max(limit * 3, limit))
++            )
++        ).all()
++    out: list[tuple[dict[str, Any], bool]] = []
++    for payload_text, has_shot in rows:
++        payload = json.loads(payload_text)
++        if status is not None and payload.get("status") != status:
++            continue
++        out.append((payload, bool(has_shot)))
++        if len(out) >= limit:
++            break
++    return out
