@@ -48,6 +48,13 @@ Switch): **nie retryen** — Geräte-Idle-Timeout (~180 s) abwarten oder Gerät 
 (runbook §9). Bei Bot-Erkennung/Captcha-Gates: sauber abbrechen und `stage_b_required`
 melden, nie loopen.
 
+**5b. Vage „Aufgaben“ (B-48, Aufgaben-Loop):** bei Anweisungen wie „geh auf X, such Y, fülle aus,
+nicht absenden“ nicht jeden Schritt einzeln enqueuen, sondern den iterativen Loop fahren —
+siehe `docs/agent-task-loop.md` (Schrittfolge + harte Guardrails: max. 3 Jobs / 12 Steps,
+nie Submit ohne ausdrückliche Freigabe, bei `stage_b_required`/`bot_detection` sofort stoppen).
+Readback-Defaults sind chat-safe (`part=0`/`part_size=800`, B-58/B-63); bei
+`form_submit` `success_any_change` + `skip_if_text_visible` nutzen (B-62).
+
 **6. Feedback an den User — so soll es aussehen** (strukturiert, faktenbasiert, kurz):
 - **Titel + Stand** (Datum, Uhrzeit UTC)
 - **Ist-Zustand End-to-End** mit konkreten Job-IDs und was im Result drin/fehlt (welche
