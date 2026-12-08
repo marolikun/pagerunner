@@ -14,6 +14,7 @@ from types import FrameType
 from typing import Any
 
 from . import __version__
+from .backup import create_profile_backup, list_backups, prune_backups, restore_profile_backup
 from .config import Settings, load_settings
 from .errors import RunnerError
 from .health import HealthServer, HealthState
@@ -24,7 +25,7 @@ from .models.job import REF_NAME_PATTERN
 from .models.result import Result
 from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
-from .session.credentials import CredentialStore
+from .session.credentials import CredentialStore, load_or_create_vault_key, vault_key_path
 from .session.profile import STANDARD_VALUE_REFS, ProfileStore
 from .session.site_credentials import SiteCredentialStore
 from .session.site_profiles import SiteProfileStore
@@ -165,6 +166,27 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="override PAGE_RUNNER_ARTIFACT_RETENTION_DAYS (0 = prune nothing)",
     )
+    pb = sub.add_parser("profilebackup", help="encrypted Chromium-profile backups (B-47)")
+    pb_actions = pb.add_subparsers(dest="action", required=True)
+    pb_actions.add_parser("create", help="create a backup now, then prune to the keep count")
+    pb_actions.add_parser("list", help="list backups, newest first")
+    p_pb_prune = pb_actions.add_parser("prune", help="keep only the newest N backups")
+    p_pb_prune.add_argument(
+        "--keep",
+        type=int,
+        default=None,
+        help="override PAGE_RUNNER_PROFILE_BACKUP_KEEP (0 = keep all)",
+    )
+    p_pb_restore = pb_actions.add_parser(
+        "restore", help="restore a backup — stop the pagerunner service first!"
+    )
+    p_pb_restore.add_argument("file", type=Path, help="backup file (see 'list')")
+    p_pb_restore.add_argument(
+        "--into", type=Path, default=None, help="target dir (default: the profile_dir)"
+    )
+    p_pb_restore.add_argument(
+        "--force", action="store_true", help="overwrite a non-empty existing chromium dir"
+    )
     return parser
 
 
@@ -179,6 +201,44 @@ def _handle_artifacts(args: argparse.Namespace, settings: Settings) -> int:
         )
         for name in deleted:
             print(f"  - {name}")
+        return 0
+    return 2
+
+
+def _handle_profilebackup(args: argparse.Namespace, settings: Settings) -> int:
+    # B-47: same Fernet vault key as the credential store; backups contain ONLY the
+    # chromium profile (never values.json / credentials) and are 0600 in a 0700 dir
+    key = load_or_create_vault_key(vault_key_path(settings.credentials_store))
+    backup_dir = settings.resolved_profile_backup_dir()
+    if args.action == "create":
+        try:
+            out = create_profile_backup(settings.profile_dir, backup_dir, key)
+        except RunnerError as exc:
+            print(f"error: {exc.message}", file=sys.stderr)
+            return 1
+        prune_backups(backup_dir, settings.profile_backup_keep)
+        print(f"created {out}")
+        return 0
+    if args.action == "list":
+        for path in list_backups(backup_dir):
+            print(f"{path.name}\t{path.stat().st_size} bytes")
+        return 0
+    if args.action == "prune":
+        keep = args.keep if args.keep is not None else settings.profile_backup_keep
+        deleted = prune_backups(backup_dir, keep)
+        print(f"pruned {len(deleted)} backup(s), keeping newest {keep}")
+        for name in deleted:
+            print(f"  - {name}")
+        return 0
+    if args.action == "restore":
+        try:
+            target = restore_profile_backup(
+                args.file, args.into or settings.profile_dir, key, force=args.force
+            )
+        except RunnerError as exc:
+            print(f"error: {exc.message}", file=sys.stderr)
+            return 1
+        print(f"restored into {target} — start the pagerunner service now")
         return 0
     return 2
 
@@ -378,6 +438,8 @@ def main(argv: list[str] | None = None) -> int:
         return _handle_sitecredential(args, settings)
     if args.command == "artifacts":
         return _handle_artifacts(args, settings)
+    if args.command == "profilebackup":
+        return _handle_profilebackup(args, settings)
     if args.job_file is not None:
         raw: Any = json.loads(args.job_file.read_text(encoding="utf-8"))
         result = _execute_once(raw, settings)

@@ -1,0 +1,19 @@
+[Unit]
+Description=PageRunner encrypted Chromium-profile backup (B-47)
+After=pagerunner.service
+
+[Service]
+Type=oneshot
+User=pagerunner
+Group=pagerunner
+WorkingDirectory=/opt/pagerunner
+EnvironmentFile=/etc/pagerunner/env
+ExecStart=/opt/pagerunner/.venv/bin/python -m pagerunner profilebackup create
+ExecStart=/opt/pagerunner/.venv/bin/python -m pagerunner profilebackup prune
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pagerunner
+
+[Install]
+WantedBy=multi-user.target

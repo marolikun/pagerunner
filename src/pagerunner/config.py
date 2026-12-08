@@ -53,6 +53,10 @@ class Settings:
     # B-44: evidence retention — artifacts older than this many days are pruned by
     # `pagerunner artifacts prune` (systemd timer pagerunner-artifacts.timer). 0 = off.
     artifact_retention_days: int = 90
+    # B-47: encrypted Chromium-profile backups (`pagerunner profilebackup …`).
+    # None = <state_dir>/profile-backups. Keep the newest N backups; 0 = keep all.
+    profile_backup_dir: Path | None = None
+    profile_backup_keep: int = 4
     allow_login_jobs: bool = False
     allowed_hosts: list[str] = field(default_factory=lambda: ["*"])
     headless: bool = False
@@ -61,6 +65,12 @@ class Settings:
     health_host: str = "127.0.0.1"
     health_port: int = 8080
     max_concurrency: int = 1
+
+    def resolved_profile_backup_dir(self) -> Path:
+        """B-47: profile backup dir; default <state_dir>/profile-backups."""
+        if self.profile_backup_dir is not None:
+            return self.profile_backup_dir
+        return self.state_dir / "profile-backups"
 
 
 def _parse_bool(raw: str) -> bool:
@@ -131,6 +141,12 @@ def load_settings(
             else None
         ),
         artifact_retention_days=int(get("PAGE_RUNNER_ARTIFACT_RETENTION_DAYS", "90")),
+        profile_backup_dir=(
+            Path(get("PAGE_RUNNER_PROFILE_BACKUP_DIR", "")).expanduser()
+            if get("PAGE_RUNNER_PROFILE_BACKUP_DIR", "")
+            else None
+        ),
+        profile_backup_keep=int(get("PAGE_RUNNER_PROFILE_BACKUP_KEEP", "4")),
         allow_login_jobs=_parse_bool(get("PAGE_RUNNER_ALLOW_LOGIN_JOBS", "false")),
         allowed_hosts=[
             entry.strip().lower()

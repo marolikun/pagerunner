@@ -217,6 +217,16 @@ The mock-site checks 3–5 are also automated as integration tests in CI
   `/etc/pagerunner/env`. Manual: `sudo -u pagerunner /opt/pagerunner/.venv/bin/python -m pagerunner artifacts prune [--days N]`.
   Check: `systemctl list-timers pagerunner-artifacts.timer`. The update script installs
   changed `deploy/*.service|*.timer` units and enables timers automatically.
+- **Profil-Backup (B-47):** das persistente Chromium-Profil (`<profile_dir>/chromium` —
+  Consent/Logins, Bot-Detection-Reputation) wird wöchentlich verschlüsselt gesichert:
+  Timer `pagerunner-profile-backup.timer` (weekly, persistent) → `profilebackup create` + `prune`.
+  Backups: `<state_dir>/profile-backups/profile-<UTC>.tar.gz.enc` (Fernet, gleicher Vault-Key wie
+  der Credential-Store `<credentials_store>.key`, Datei 0600, Dir 0700; nur `chromium/`, nie
+  `values.json`/Credentials). Anzahl: `PAGE_RUNNER_PROFILE_BACKUP_KEEP` (default 4, 0 = alle behalten),
+  Dir-Override: `PAGE_RUNNER_PROFILE_BACKUP_DIR`. Manuell: `sudo -u pagerunner … -m pagerunner profilebackup create|list|prune [--keep N]`.
+  **Restore** (z. B. nach SD-Karten-Tausch): `sudo systemctl stop pagerunner`, dann
+  `sudo -u pagerunner … -m pagerunner profilebackup restore <file> [--force]`, dann `sudo systemctl start pagerunner`.
+  Guard: Backup/Restore verweigern sich, solange ein Chromium-Prozess läuft (nie zwei Browser auf einem Profil).
 - systemd `ReadWritePaths` allows writes only under `/var/lib/pagerunner` and
   `/opt/pagerunner` — new features must not write elsewhere without extending the unit.
 - Stop: `sudo systemctl stop pagerunner` (chromium children are killed via `KillMode=mixed`).
