@@ -55,7 +55,7 @@ open items move to GitHub Issues.
 | ID | Priority | Item | Status | Notes |
 | --- | --- | --- | --- | --- |
 | B-20 | P1 | More field actions: select dropdown, radio, date picker | done | umgesetzt: `FormField.action` = fill/check/select/date/radio; select matcht value dann label, radio braucht kein `value_ref`, alle Aktionen verifiziert (input_value/selectedOption/is_checked); Contract regeneriert; Unit-Tests (Fake-Locator) + Integration gegen mocksite (select/radio/date im Formular) |
-| B-21 | P2 | New job types: `monitor` (page check → diff/report), multi-step petition flow | planned | reuses executor steps |
+| B-21 | P2 | New job type `monitor` (page check → diff/report); multi-step petition flow = covered by browse steps (B-37) + form_submit idempotency (B-62) | done | Umsetzung: PR #134 — `type: "monitor"` + Felder `watch_selector`/`watch_what`/`watch_max_chars`/`reset_baseline` (Contract regeneriert, additive), `executor/steps/monitor.py` (Baseline `<state_dir>/monitor/<job_id>.<what>.txt` 0600, Dir 0700; Result `details.monitor` mit NUR Hashes/Counts — nie Seiteninhalt); Intake braucht keinen Alias (`monitor` passt unverändert durch); 7 Unit- + 1 Smoke-Test (baseline → unchanged → changed); README §Monitoring. Live-Verifikation auf dem Pi folgt nach Merge |
 | B-22 | P2 | Concurrency > 1 (`PAGE_RUNNER_MAX_CONCURRENCY`) with isolated browser contexts | planned | MVP runs 1 job at a time by design |
 | B-23 | P2 | TPM2 sealing of the credential-store key (hardware-bound) | planned | after B-10; Pi needs a TPM HAT |
 | B-24 | P2 | Go public: enable Secret Scanning/push protection (free for public), community health files, announcement | planned | repo is already public-ready (no personal data in history) |

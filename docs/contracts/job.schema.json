@@ -386,7 +386,8 @@
       "enum": [
         "form_submit",
         "screenshot",
-        "browse"
+        "browse",
+        "monitor"
       ],
       "title": "Type",
       "type": "string"
@@ -584,6 +585,41 @@
       "minimum": 240,
       "title": "Viewport Height",
       "type": "integer"
+    },
+    "watch_selector": {
+      "anyOf": [
+        {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Watch Selector"
+    },
+    "watch_what": {
+      "default": "text",
+      "enum": [
+        "text",
+        "html"
+      ],
+      "title": "Watch What",
+      "type": "string"
+    },
+    "watch_max_chars": {
+      "default": 100000,
+      "maximum": 1000000,
+      "minimum": 100,
+      "title": "Watch Max Chars",
+      "type": "integer"
+    },
+    "reset_baseline": {
+      "default": false,
+      "title": "Reset Baseline",
+      "type": "boolean"
     }
   },
   "required": [
