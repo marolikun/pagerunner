@@ -146,18 +146,33 @@ class BotWallHit:
 def scan_page(
     page: Page, library: BotWallLibrary, *, read_timeout_ms: int = _SCAN_READ_TIMEOUT_MS
 ) -> BotWallHit | None:
-    """Scan all frames for bot-wall signals. Frame URLs first (no DOM read, strong
-    signal), then visible text of every frame (best-effort). Never raises on page
-    errors — a broken frame is skipped, not fatal."""
+    """Scan all frames for bot-wall signals. Frame URLs are the strong signal and win
+    over text hits; visible text of every frame is the fallback (best-effort, never
+    raises on page errors — a broken frame is skipped, not fatal).
+
+    A frame's URL may only be committed once its document has loaded (a freshly
+    attached frameset/iframe frame can still report about:blank right after the top
+    page's domcontentloaded — seen live: the /captcha/ widget frame was caught by its
+    text first). So URL patterns are checked BOTH before and after the DOM reads.
+    """
     patterns = library.patterns()
     url_patterns = [needle for kind, needle in patterns if kind == "url"]
     text_patterns = [needle for kind, needle in patterns if kind == "text"]
-    for frame in page.frames:
-        url = (frame.url or "").lower()
-        for needle in url_patterns:
-            if needle in url:
-                return BotWallHit("captcha_frame", needle, url)
-    for frame in page.frames:
+    frames = list(page.frames)
+
+    def _url_hit() -> BotWallHit | None:
+        for frame in frames:
+            url = (frame.url or "").lower()
+            for needle in url_patterns:
+                if needle in url:
+                    return BotWallHit("captcha_frame", needle, url)
+        return None
+
+    hit = _url_hit()
+    if hit is not None:
+        return hit
+    text_hit: BotWallHit | None = None
+    for frame in frames:
         try:
             text = frame.inner_text("body", timeout=read_timeout_ms).lower()
         except PlaywrightError as exc:
@@ -169,8 +184,15 @@ def scan_page(
         for needle in text_patterns:
             if needle in text:
                 location = frame.url or page.url or "unknown"
-                return BotWallHit("bot_wall_text", needle, location)
-    return None
+                text_hit = BotWallHit("bot_wall_text", needle, location)
+                break
+        if text_hit is not None:
+            break
+    # the DOM reads may have committed frame URLs that were still pending above
+    hit = _url_hit()
+    if hit is not None:
+        return hit
+    return text_hit
 
 
 def check_bot_wall(page: Page, library: BotWallLibrary | None, *, context: str) -> None:
