@@ -109,6 +109,10 @@ Password fields listed in `auth.mask_selectors` are masked in screenshots.
 | `PAGE_RUNNER_POLL_INTERVAL_S` | `5` | Job poll interval (seconds) |
 | `PAGE_RUNNER_HEALTH_HOST` | `127.0.0.1` | Loopback only — enforced at startup |
 | `PAGE_RUNNER_HEALTH_PORT` | `8080` | Health endpoint port |
+| `PAGE_RUNNER_BOT_WALL_PATTERNS_FILE` | repo-shipped `data/bot_wall_patterns.txt` | Extra bot-wall/captcha patterns (B-36; `url:`/`text:` lines, read-only) |
+| `PAGE_RUNNER_ARTIFACT_RETENTION_DAYS` | `90` | Evidence retention (B-44): artifacts older than this are pruned by `artifacts prune` / the daily timer; `0` = off |
+| `PAGE_RUNNER_PROFILE_BACKUP_DIR` | `<state_dir>/profile-backups` | Where encrypted profile backups (B-47/B-68) are stored |
+| `PAGE_RUNNER_PROFILE_BACKUP_KEEP` | `4` | How many profile backups to keep (`0` = keep all) |
 
 ## Monitoring jobs (B-21, `type: "monitor"`)
 
@@ -203,8 +207,9 @@ automatically when chromium is unavailable. CI runs the full suite.
 ├── src/pagerunner/        # the runner package
 │   ├── models/            # job + result JSON contracts (pydantic)
 │   ├── inbound/           # job polling + validation (stage C rejection)
-│   ├── executor/          # Playwright session, human-like timing, form_submit steps
-│   ├── session/           # protected local profile / value store
+│   ├── executor/          # Playwright session, steps, overlays, bot-wall detection (botwalls.py)
+│   ├── session/           # protected local profile / value store / credentials / processed-jobs state
+│   ├── maintenance.py     # artifact retention (B-44); backup.py — encrypted profile backups (B-47/B-68)
 │   ├── report/            # result reporting (JSON + screenshot)
 │   ├── health.py          # loopback-only health endpoint
 │   └── runner.py          # per-job orchestration + error taxonomy mapping
@@ -238,7 +243,16 @@ sudo systemctl restart pagerunner
 - [docs/agent-task-loop.md](docs/agent-task-loop.md) — B-48 concept A: agent-guided task loop (iterative browse jobs with extract/readback) incl. guardrails + prompt template
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules
 - [SECURITY.md](SECURITY.md) — security policy and how to report vulnerabilities
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community code of conduct (Contributor Covenant 2.1)
 - [examples/](examples/) — example jobs, env template, synthetic profile store
 
 See [docs/architecture.md](docs/architecture.md) for contracts, the error taxonomy and
 the security model.
+
+## License
+
+[MIT License](LICENSE) — © 2026 PageRunner contributors.
+
+## Code of Conduct
+
+See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Security reports: private advisory, see [SECURITY.md](SECURITY.md).
