@@ -659,3 +659,41 @@ def test_browse_job_on_clean_page_is_not_flagged_as_botwall(
     )
     assert result.status == "success"
     assert result.error is None
+
+
+def test_monitor_job_baseline_then_unchanged_then_changed(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    # B-21: first run stores the baseline, second run (same page) reports unchanged,
+    # third run against a different page with the SAME job_id reports changed
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    job = {
+        "job_id": "smoke-monitor-0001",
+        "type": "monitor",
+        "url": f"{mocksite_base}/news.html",
+        "timeout_s": 30,
+    }
+    r1 = run_job(job, settings, store=store, rng=rng)
+    assert r1.status == "success"
+    mon1 = r1.details["monitor"] if r1.details else None
+    assert mon1 is not None and mon1["baseline_created"] is True
+    assert mon1["changed"] is False
+
+    r2 = run_job(job, settings, store=store, rng=rng)
+    assert r2.status == "success"
+    mon2 = r2.details["monitor"] if r2.details else None
+    assert mon2 is not None and mon2["baseline_created"] is False
+    assert mon2["changed"] is False
+    assert mon2["sha256"] == mon2["baseline_sha256"]
+
+    r3 = run_job({**job, "url": f"{mocksite_base}/krefeld.html"}, settings, store=store, rng=rng)
+    assert r3.status == "success"
+    mon3 = r3.details["monitor"] if r3.details else None
+    assert mon3 is not None and mon3["changed"] is True
+    assert mon3["diff_lines"] > 0
+    assert mon3["sha256"] != mon3["baseline_sha256"]

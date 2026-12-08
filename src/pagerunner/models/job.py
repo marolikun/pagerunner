@@ -134,7 +134,7 @@ class Job(BaseModel):
     """Validated inbound job envelope. Values are referenced, never embedded."""
 
     job_id: str = Field(min_length=1, max_length=64, pattern=REF_NAME_PATTERN)
-    type: Literal["form_submit", "screenshot", "browse"] = "form_submit"
+    type: Literal["form_submit", "screenshot", "browse", "monitor"] = "form_submit"
     url: HttpUrl
     # Optional site profile (B-30): name of a mapping in site_profiles.json on the Pi.
     # Resolves logical value_refs per host of this job's URL — names only, never values.
@@ -179,6 +179,14 @@ class Job(BaseModel):
     # Browser viewport; smaller viewports produce much smaller screenshots.
     viewport_width: int = Field(default=1280, ge=320, le=3840)
     viewport_height: int = Field(default=800, ge=240, le=2160)
+    # B-21 monitor jobs: watch the page (or a subtree) and report whether it changed
+    # since the stored baseline. Baseline lives on the Pi (<state_dir>/monitor/<job_id>.*),
+    # never in the cloud — the result carries only hashes/counts, no page content.
+    watch_selector: str | None = Field(default=None, min_length=1, max_length=512)
+    watch_what: Literal["text", "html"] = "text"
+    watch_max_chars: int = Field(default=100_000, ge=100, le=1_000_000)
+    # Force re-creating the baseline on the next run (e.g. after an intended site change).
+    reset_baseline: bool = False
 
     @staticmethod
     def _auth_has_success_signal(auth: AuthStep) -> bool:
@@ -204,6 +212,19 @@ class Job(BaseModel):
             if self.fields or self.submit_selector or self.captcha is not None:
                 raise ValueError(
                     "browse jobs must not define fields/submit_selector/captcha; use steps"
+                )
+            if self.auth is not None and not self._auth_has_success_signal(self.auth):
+                raise ValueError(
+                    "auth block must define success_text, success_url_contains "
+                    "or success_any_change"
+                )
+            return self
+        if self.type == "monitor":
+            # B-21: page check -> diff/report. The watch result IS the outcome, so no
+            # job-level success signal is needed; auth allowed (C2, own signal like browse).
+            if self.fields or self.submit_selector or self.captcha is not None or self.steps:
+                raise ValueError(
+                    "monitor jobs must not define fields/submit_selector/captcha/steps"
                 )
             if self.auth is not None and not self._auth_has_success_signal(self.auth):
                 raise ValueError(

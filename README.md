@@ -110,6 +110,26 @@ Password fields listed in `auth.mask_selectors` are masked in screenshots.
 | `PAGE_RUNNER_HEALTH_HOST` | `127.0.0.1` | Loopback only — enforced at startup |
 | `PAGE_RUNNER_HEALTH_PORT` | `8080` | Health endpoint port |
 
+## Monitoring jobs (B-21, `type: "monitor"`)
+
+A monitor job navigates (optional `auth`, stage C2 like browse jobs), reads the watched
+content and compares it with a baseline stored **on the Pi** (`<state_dir>/monitor/<job_id>.<what>.txt`, 0600):
+
+```json
+{"job_id": "prices-0001", "type": "monitor", "url": "https://example.com/prices",
+ "watch_selector": "#price-list", "watch_what": "text", "timeout_s": 60}
+```
+
+- `watch_selector` optional (default: whole page); `watch_what` = `text` (default) or `html`;
+  `watch_max_chars` clamps the compared content (default 100000); `reset_baseline: true`
+  re-stores the baseline on the next run.
+- Result: `status: "success"` with `details.monitor = {changed, baseline_created, chars,
+  sha256, baseline_sha256, diff_lines, baseline_path, ...}` — **hashes and counts only,
+  never page content** (the watched page may be a post-login LAN page). First run stores
+  the baseline (`baseline_created: true`, `changed: false`).
+- The evidence screenshot is captured as usual. Bot walls are detected as everywhere
+  (B-36). Intake needs no alias: `type: "monitor"` passes through unchanged.
+
 ## Running as a systemd service
 
 ```bash

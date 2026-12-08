@@ -23,6 +23,7 @@ from .executor.browser import BrowserSession
 from .executor.overlays import OverlayLibrary
 from .executor.steps.browse import run_browse
 from .executor.steps.form_submit import run_form_submit
+from .executor.steps.monitor import run_monitor
 from .executor.steps.screenshot import run_screenshot
 from .executor.steps.session import release_device_session
 from .inbound.validator import enforce_ref_host_scoping, resolve_auth_ref, validate_job
@@ -128,9 +129,14 @@ def run_job(
                 site_profiles=SiteProfileStore(settings.profile_dir),
             )
             active_rng = rng if rng is not None else random.Random()
-            final_url, screenshot, extracts, session_released = _execute(
+            final_url, screenshot, extracts, session_released, monitor_info = _execute(
                 job, settings, active_store, active_rng, video_out=video_out
             )
+            details: dict[str, Any] = {}
+            if extracts:
+                details["extracts"] = extracts
+            if monitor_info is not None:  # B-21
+                details["monitor"] = monitor_info
             return Result(
                 job_id=job.job_id,
                 status="success",
@@ -139,7 +145,7 @@ def run_job(
                 video=video_out[0],
                 started_at=started_at,
                 finished_at=datetime.now(UTC),
-                details={"extracts": extracts} if extracts else None,
+                details=details or None,
                 session_released=session_released,
             )
         except RunnerError as exc:
@@ -185,9 +191,10 @@ def _execute(
     rng: random.Random,
     *,
     video_out: list[str | None] | None = None,
-) -> tuple[str | None, str | None, list[dict[str, Any]], str | None]:
+) -> tuple[str | None, str | None, list[dict[str, Any]], str | None, dict[str, Any] | None]:
     credentials = CredentialStore(settings.credentials_store) if job.auth is not None else None
     extracts: list[dict[str, Any]] = []
+    monitor_info: dict[str, Any] | None = None  # B-21
     try:
         session = BrowserSession.launch(
             settings,
@@ -220,6 +227,17 @@ def _execute(
                 artifact_dir=settings.artifact_dir,
                 botwalls=botwalls,
             )
+        elif job.type == "monitor":
+            monitor_info = run_monitor(
+                session.page,
+                job,
+                store,
+                rng,
+                settings.state_dir,
+                credentials=credentials,
+                library=library,
+                botwalls=botwalls,
+            )
         else:
             run_form_submit(
                 session.page,
@@ -237,10 +255,12 @@ def _execute(
         # B-51: release the device session AFTER the evidence screenshot (logout navigates
         # away) and report the outcome in the result
         session_released = _release_session(job, session)
-        return _report_url(session.page.url), screenshot, extracts, session_released
+        return _report_url(session.page.url), screenshot, extracts, session_released, monitor_info
     except RunnerError as exc:
         if extracts:
             exc.details["extracts"] = extracts
+        if monitor_info is not None:  # B-21
+            exc.details["monitor"] = monitor_info
         if job.auth is not None:
             # B-51: also release on failure — a half-open device session would block the
             # next job; after a watchdog kill the pre-kill logout outcome is used

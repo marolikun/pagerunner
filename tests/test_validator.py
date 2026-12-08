@@ -147,3 +147,15 @@ def test_auth_block_still_rejected_without_any_success_signal() -> None:
     raw["auth"].pop("success_url_contains")
     with pytest.raises(JobRejected):
         validate_job(raw, allow_login=True)
+
+
+def test_monitor_job_allowed_for_public_https() -> None:
+    job = validate_job({"job_id": "mon-9", "type": "monitor", "url": "https://example.com/prices"})
+    assert job.type == "monitor"
+
+
+def test_monitor_job_still_blocked_for_banking() -> None:
+    from pagerunner.errors import JobRejected
+
+    with pytest.raises(JobRejected, match="stage C1"):
+        validate_job({"job_id": "mon-10", "type": "monitor", "url": "https://bank.example/payment"})
