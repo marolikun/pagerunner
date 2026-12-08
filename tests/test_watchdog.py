@@ -144,7 +144,7 @@ def _install_stub_session(monkeypatch: pytest.MonkeyPatch, session: Any) -> None
     monkeypatch.setattr(
         BrowserSession,
         "launch",
-        classmethod(lambda cls, settings, viewport=None, record_video=False: session),
+        classmethod(lambda cls, settings, viewport=None, record_video=False, **_kw: session),
     )
 
 
