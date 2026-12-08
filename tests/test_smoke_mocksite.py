@@ -697,3 +697,46 @@ def test_monitor_job_baseline_then_unchanged_then_changed(
     assert mon3 is not None and mon3["changed"] is True
     assert mon3["diff_lines"] > 0
     assert mon3["sha256"] != mon3["baseline_sha256"]
+
+
+def test_two_parallel_jobs_with_isolated_profiles_succeed(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    # B-22: two jobs in parallel on separate profile subdirs (like two daemon workers)
+    # must both succeed — never two browsers on one profile
+    import threading
+
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    results: dict[str, object] = {}
+    errors: list[BaseException] = []
+
+    def _run(name: str, subdir: str) -> None:
+        try:
+            job = {
+                "job_id": f"smoke-par-{name}",
+                "type": "screenshot",
+                "url": f"{mocksite_base}/news.html",
+                "timeout_s": 60,
+            }
+            results[name] = run_job(job, settings, store=store, rng=rng, profile_subdir=subdir)
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=_run, args=("a", "chromium-a")),
+        threading.Thread(target=_run, args=("b", "chromium-b")),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=180)
+    assert not errors
+    assert results["a"].status == "success"  # type: ignore[attr-defined]
+    assert results["b"].status == "success"  # type: ignore[attr-defined]
+    assert Path(settings.profile_dir / "chromium-a").is_dir()
+    assert Path(settings.profile_dir / "chromium-b").is_dir()

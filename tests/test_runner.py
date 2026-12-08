@@ -91,7 +91,7 @@ def test_screenshot_job_dispatches_to_run_screenshot(
     monkeypatch.setattr(
         runner_mod.BrowserSession,
         "launch",
-        classmethod(lambda cls, s, viewport=None, record_video=False: _FakeSession()),
+        classmethod(lambda cls, s, viewport=None, record_video=False, **_kw: _FakeSession()),
     )
 
     def _fake_run_screenshot(
@@ -170,7 +170,11 @@ def test_launch_receives_job_viewport(monkeypatch: pytest.MonkeyPatch, settings:
             pass
 
     def _fake_launch(
-        cls: type, s: Settings, viewport: object = None, record_video: bool = False
+        cls: type,
+        s: Settings,
+        viewport: object = None,
+        record_video: bool = False,
+        profile_subdir: str = "chromium",
     ) -> _FakeSession:
         seen["viewport"] = viewport
         return _FakeSession()
@@ -377,7 +381,7 @@ def _video_stub_session(
     monkeypatch.setattr(
         runner_mod.BrowserSession,
         "launch",
-        classmethod(lambda cls, s, viewport=None, record_video=False: _FakeSession()),
+        classmethod(lambda cls, s, viewport=None, record_video=False, **_kw: _FakeSession()),
     )
     monkeypatch.setattr(runner_mod, "run_form_submit", lambda *a, **k: None)
 

@@ -102,7 +102,7 @@ Enable login jobs with `PAGE_RUNNER_ALLOW_LOGIN_JOBS=true` and restrict targets 
 `PAGE_RUNNER_ALLOWED_HOSTS`. Banking/payment targets are always rejected (stage C1).
 Password fields listed in `auth.mask_selectors` are masked in screenshots.
 | `PAGE_RUNNER_HEADLESS` | `false` | `true` for headless; default is headful under Xvfb |
-| `PAGE_RUNNER_MAX_CONCURRENCY` | `1` | Parallel jobs (MVP: 1; isolated browser contexts, backlog B-22) |
+| `PAGE_RUNNER_MAX_CONCURRENCY` | `1` | Parallel job workers (B-22); each worker uses its own persistent browser profile (`chromium`, `chromium-w1`, …) — never two browsers on one profile |
 | `PAGE_RUNNER_OVERLAY_LIBRARY_FILE` | repo-shipped `data/overlay_selectors.txt` | Extra cookie/overlay selector library for the accept-all click |
 | `PAGE_RUNNER_LEARNED_SELECTORS_FILE` | `<state_dir>/learned_overlay_selectors.txt` | Selectors the runner learns at runtime are appended here |
 | `PAGE_RUNNER_JOB_TIMEOUT_S` | `300` | Per-job timeout (seconds) |
@@ -133,6 +133,15 @@ content and compares it with a baseline stored **on the Pi** (`<state_dir>/monit
   the baseline (`baseline_created: true`, `changed: false`).
 - The evidence screenshot is captured as usual. Bot walls are detected as everywhere
   (B-36). Intake needs no alias: `type: "monitor"` passes through unchanged.
+
+## Parallel jobs (B-22)
+
+Set `PAGE_RUNNER_MAX_CONCURRENCY=2` (or more) in `/etc/pagerunner/env` to run that many
+jobs in parallel. Each daemon worker polls independently (the claim is atomic), runs its
+job on its **own persistent browser profile** (`<profile_dir>/chromium-w<i>`; worker 0
+keeps `chromium`), and reports the result — job idempotency (`processed.json`), the
+outbox and the health counters are synchronized across workers. Default `1` keeps the
+classic sequential behaviour.
 
 ## Running as a systemd service
 

@@ -92,7 +92,11 @@ class BrowserSession:
         viewport: ViewportSize | None = None,
         *,
         record_video: bool = False,
+        profile_subdir: str = "chromium",
     ) -> BrowserSession:
+        # B-22: with max_concurrency > 1 every worker gets its OWN persistent profile
+        # subdir (<profile_dir>/chromium-w<i>) — never two browsers on one profile
+        # (chromium locks the user-data-dir); worker 0 keeps the classic "chromium"
         playwright = sync_playwright().start()
         vp = viewport or ViewportSize(width=1280, height=800)
         extra: dict[str, object] = {}
@@ -107,7 +111,7 @@ class BrowserSession:
             )
         try:
             context = playwright.chromium.launch_persistent_context(
-                user_data_dir=str(settings.profile_dir / "chromium"),
+                user_data_dir=str(settings.profile_dir / profile_subdir),
                 headless=settings.headless,
                 user_agent=_USER_AGENT,
                 viewport=vp,

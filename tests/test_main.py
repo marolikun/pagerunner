@@ -396,3 +396,73 @@ def test_profilebackup_cli_create_list_prune(
     assert main(["profilebackup", "restore", str(files[0]), "--into", str(target)]) == 0
     assert (target / "chromium" / "Default" / "Cookies").read_bytes() == b"x"
     assert not (target / "values.json").exists()
+
+
+def test_daemon_concurrency_uses_per_worker_profiles(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # B-22: max_concurrency=3 -> 3 workers, each with its own profile subdir
+    # (chromium, chromium-w1, chromium-w2); all jobs processed exactly once
+    import json
+    import os
+    import signal
+    import threading
+    from datetime import UTC, datetime
+
+    import pagerunner.__main__ as main_mod
+    from pagerunner.config import load_settings
+    from pagerunner.models.result import Result
+
+    jobs = [
+        {"job_id": f"cj-{i}", "type": "screenshot", "url": "https://example.com"} for i in range(6)
+    ]
+
+    class FakePoller:
+        def __init__(self) -> None:
+            self._jobs = list(jobs)
+            self._lock = threading.Lock()
+
+        def poll(self) -> dict | None:
+            with self._lock:
+                return self._jobs.pop(0) if self._jobs else None
+
+    subdirs: list[str] = []
+    lock = threading.Lock()
+
+    def fake_run_job(
+        raw: dict, settings: object, *, profile_subdir: str = "chromium", **kw: object
+    ) -> Result:
+        with lock:
+            subdirs.append(profile_subdir)
+            done = len(subdirs)
+        if done == len(jobs):
+            # all jobs claimed — stop the daemon cleanly via SIGTERM (main thread handler)
+            threading.Timer(0.2, lambda: os.kill(os.getpid(), signal.SIGTERM)).start()
+        return Result(
+            job_id=raw["job_id"],
+            status="success",
+            started_at=datetime.now(UTC),
+            finished_at=datetime.now(UTC),
+        )
+
+    monkeypatch.setattr(main_mod, "JobPoller", lambda settings: FakePoller())
+    monkeypatch.setattr(main_mod, "run_job", fake_run_job)
+    monkeypatch.setattr(main_mod, "deliver", lambda result, settings, outbox: "sent")
+
+    settings = load_settings(
+        env={
+            "PAGE_RUNNER_PROFILE_DIR": str(tmp_path / "profile"),
+            "PAGE_RUNNER_STATE_DIR": str(tmp_path / "state"),
+            "PAGE_RUNNER_ARTIFACT_DIR": str(tmp_path / "artifacts"),
+            "PAGE_RUNNER_OUTBOX_DIR": str(tmp_path / "outbox"),
+            "PAGE_RUNNER_CREDENTIALS_STORE": str(tmp_path / "state" / "credentials.enc"),
+            "PAGE_RUNNER_MAX_CONCURRENCY": "3",
+            "PAGE_RUNNER_POLL_INTERVAL_S": "0.01",
+            "PAGE_RUNNER_HEALTH_PORT": "0",
+        }
+    )
+    assert main_mod._run_daemon(settings) == 0
+    assert len(subdirs) == 6
+    assert sorted(set(subdirs)) == ["chromium", "chromium-w1", "chromium-w2"]
+    entries = json.loads((tmp_path / "state" / "processed.json").read_text(encoding="utf-8"))
+    assert len(entries) == 6

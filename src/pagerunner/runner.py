@@ -100,8 +100,13 @@ def run_job(
     *,
     store: ProfileStore | None = None,
     rng: random.Random | None = None,
+    profile_subdir: str = "chromium",
 ) -> Result:
-    """Validate, execute and verify one job; map errors onto the result contract."""
+    """Validate, execute and verify one job; map errors onto the result contract.
+
+    B-22: ``profile_subdir`` selects the persistent browser profile
+    (``<profile_dir>/<profile_subdir>``) — with max_concurrency > 1 each worker passes its
+    own subdir so no two browsers ever share one profile (chromium locks user-data-dir)."""
     started_at = datetime.now(UTC)
     job_id = str(raw.get("job_id") or "unknown")
     for attempt in range(1, _MAX_ATTEMPTS + 1):
@@ -130,7 +135,12 @@ def run_job(
             )
             active_rng = rng if rng is not None else random.Random()
             final_url, screenshot, extracts, session_released, monitor_info = _execute(
-                job, settings, active_store, active_rng, video_out=video_out
+                job,
+                settings,
+                active_store,
+                active_rng,
+                video_out=video_out,
+                profile_subdir=profile_subdir,
             )
             details: dict[str, Any] = {}
             if extracts:
@@ -191,6 +201,7 @@ def _execute(
     rng: random.Random,
     *,
     video_out: list[str | None] | None = None,
+    profile_subdir: str = "chromium",
 ) -> tuple[str | None, str | None, list[dict[str, Any]], str | None, dict[str, Any] | None]:
     credentials = CredentialStore(settings.credentials_store) if job.auth is not None else None
     extracts: list[dict[str, Any]] = []
@@ -200,6 +211,7 @@ def _execute(
             settings,
             viewport=ViewportSize(width=job.viewport_width, height=job.viewport_height),
             record_video=job.record_video,  # B-50 L1
+            profile_subdir=profile_subdir,  # B-22
         )
     except Exception as exc:
         raise RunnerError(f"browser session failed to start: {exc}") from exc

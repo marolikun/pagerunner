@@ -485,6 +485,61 @@ def _result_log_extra(result: Result) -> dict[str, Any]:
     return extra
 
 
+def _worker_loop(
+    worker_id: int,
+    settings: Settings,
+    poller: JobPoller,
+    outbox: ResultOutbox,
+    processed: ProcessedJobs,
+    state: HealthState,
+    stop: threading.Event,
+    flush_lock: threading.Lock,
+) -> None:
+    """One daemon worker: poll -> dedupe -> run -> record -> deliver -> flush (B-22).
+
+    Each worker uses its OWN persistent browser profile subdir (worker 0 keeps the classic
+    "chromium", worker i uses "chromium-w<i>") — never two browsers on one profile.
+    """
+    profile_subdir = "chromium" if worker_id == 0 else f"chromium-w{worker_id}"
+    backoff = settings.poll_interval_s
+    while not stop.is_set():
+        try:
+            raw = poller.poll()
+        except RunnerError as exc:
+            logger.warning("job poll failed: %s", exc)
+            stop.wait(backoff)
+            backoff = min(backoff * 2, 60.0)
+            continue
+        with state.lock:
+            state.last_poll = datetime.now(UTC)
+        backoff = settings.poll_interval_s
+        if raw is None:
+            with flush_lock:
+                _flush_outbox(settings, outbox, state)
+            stop.wait(settings.poll_interval_s)
+            continue
+        cached = maybe_skip_duplicate(raw, settings.state_dir)
+        if cached is not None:
+            result = cached
+            logger.info("duplicate job skipped", extra={"job_id": result.job_id})
+        else:
+            result = run_job(raw, settings, profile_subdir=profile_subdir)
+            processed.record(result)
+        with state.lock:
+            state.jobs_processed += 1
+        outcome = deliver(result, settings, outbox)
+        if outcome == "spooled":
+            logger.warning("result spooled to outbox", extra={"job_id": result.job_id})
+        with flush_lock:
+            _flush_outbox(settings, outbox, state)
+        if result.error is not None:
+            logger.warning(
+                "job finished with %s", result.error.taxonomy, extra=_result_log_extra(result)
+            )
+        else:
+            logger.info("job succeeded", extra=_result_log_extra(result))
+
+
 def _run_daemon(settings: Settings) -> int:
     state = HealthState()
     health = HealthServer(settings, state)
@@ -493,50 +548,43 @@ def _run_daemon(settings: Settings) -> int:
     outbox = ResultOutbox(settings.outbox_dir)
     processed = ProcessedJobs(settings.state_dir)
     stop = threading.Event()
+    flush_lock = threading.Lock()  # B-22: serialize outbox flushes across workers
 
     def _handle_signal(_signum: int, _frame: FrameType | None) -> None:
         stop.set()
 
     signal.signal(signal.SIGTERM, _handle_signal)
     signal.signal(signal.SIGINT, _handle_signal)
-    logger.info("pagerunner started", extra={"version": __version__})
-    _flush_outbox(settings, outbox, state)
-    backoff = settings.poll_interval_s
+    workers = max(1, settings.max_concurrency)
+    logger.info(
+        "pagerunner started",
+        extra={"version": __version__, "max_concurrency": workers},
+    )
+    with flush_lock:
+        _flush_outbox(settings, outbox, state)
     try:
-        while not stop.is_set():
-            try:
-                raw = poller.poll()
-            except RunnerError as exc:
-                logger.warning("job poll failed: %s", exc)
-                stop.wait(backoff)
-                backoff = min(backoff * 2, 60.0)
-                continue
-            with state.lock:
-                state.last_poll = datetime.now(UTC)
-            backoff = settings.poll_interval_s
-            if raw is None:
-                _flush_outbox(settings, outbox, state)
-                stop.wait(settings.poll_interval_s)
-                continue
-            cached = maybe_skip_duplicate(raw, settings.state_dir)
-            if cached is not None:
-                result = cached
-                logger.info("duplicate job skipped", extra={"job_id": result.job_id})
-            else:
-                result = run_job(raw, settings)
-                processed.record(result)
-            with state.lock:
-                state.jobs_processed += 1
-            outcome = deliver(result, settings, outbox)
-            if outcome == "spooled":
-                logger.warning("result spooled to outbox", extra={"job_id": result.job_id})
-            _flush_outbox(settings, outbox, state)
-            if result.error is not None:
-                logger.warning(
-                    "job finished with %s", result.error.taxonomy, extra=_result_log_extra(result)
+        if workers == 1:
+            _worker_loop(0, settings, poller, outbox, processed, state, stop, flush_lock)
+        else:
+            # B-22: N worker threads; each polls independently (the claim is atomic
+            # server-side / os.replace in the local orchestrator), runs the job on its
+            # own browser profile, and reports the result
+            threads = [
+                threading.Thread(
+                    target=_worker_loop,
+                    args=(i, settings, poller, outbox, processed, state, stop, flush_lock),
+                    name=f"pagerunner-worker-{i}",
+                    daemon=True,
                 )
-            else:
-                logger.info("job succeeded", extra=_result_log_extra(result))
+                for i in range(workers)
+            ]
+            for thread in threads:
+                thread.start()
+            logger.info("B-22: %d worker threads started", workers)
+            while not stop.wait(0.5):
+                pass
+            for thread in threads:
+                thread.join()
     finally:
         health.stop()
     logger.info("pagerunner stopped")
