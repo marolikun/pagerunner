@@ -65,9 +65,13 @@ def kill_browser_children(proc_root: str = "/proc") -> int:
 
 
 def _chromium_extra_args() -> list[str]:
-    """B-60: CI containers often restrict the Chromium sandbox (user namespaces) — there the
-    browser dies on start and jobs hang until the watchdog. Opt-in via env."""
-    args = ["--disable-blink-features=AutomationControlled"]
+    """B-60: CI runners have a tiny /dev/shm (64 MB) — chromium wedges/crashes there without
+    --disable-dev-shm-usage (classic GH-runner issue; that was the select() hang). CI containers
+    often also restrict the sandbox (userns) — opt-in via PAGERUNNER_CHROMIUM_NO_SANDBOX=1."""
+    args = [
+        "--disable-blink-features=AutomationControlled",
+        "--disable-dev-shm-usage",
+    ]
     if os.environ.get("PAGERUNNER_CHROMIUM_NO_SANDBOX", "").lower() in ("1", "true", "yes"):
         args.append("--no-sandbox")
     return args
