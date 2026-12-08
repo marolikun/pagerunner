@@ -149,6 +149,7 @@ def run_job(
                 details["monitor"] = monitor_info
             return Result(
                 job_id=job.job_id,
+                type=job.type,  # B-67
                 status="success",
                 screenshot=screenshot,
                 final_url=final_url,
@@ -160,7 +161,9 @@ def run_job(
             )
         except RunnerError as exc:
             if exc.taxonomy not in _RETRYABLE_TAXONOMIES or attempt == _MAX_ATTEMPTS:
-                return _failure_result(job_id, exc, started_at, video=video_out[0])
+                return _failure_result(
+                    job_id, exc, started_at, video=video_out[0], job_type=raw.get("type")
+                )
             time.sleep(2.0 * attempt)
     raise RuntimeError("unreachable: attempt loop always returns")
 
@@ -428,7 +431,12 @@ def _finalize_video(src_hint: str | None, job: Job, settings: Settings) -> str |
 
 
 def _failure_result(
-    job_id: str, error: RunnerError, started_at: datetime, *, video: str | None = None
+    job_id: str,
+    error: RunnerError,
+    started_at: datetime,
+    *,
+    video: str | None = None,
+    job_type: Any = None,
 ) -> Result:
     status = "stage_b_required" if error.taxonomy in _STAGE_B_TAXONOMIES else "failed"
     raw_screenshot = error.details.get("screenshot")
@@ -437,6 +445,7 @@ def _failure_result(
         error.details["video"] = video  # evidence path rides in details on failure
     return Result(
         job_id=job_id,
+        type=str(job_type) if job_type else None,  # B-67
         status=status,
         error=ErrorPayload(
             taxonomy=error.taxonomy,

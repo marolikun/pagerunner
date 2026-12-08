@@ -46,6 +46,18 @@
       "title": "Job Id",
       "type": "string"
     },
+    "type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Type"
+    },
     "status": {
       "enum": [
         "success",

@@ -483,3 +483,28 @@ def test_capture_screenshot_file_and_dir_are_owner_only(settings: Settings) -> N
     path = runner_mod._capture_screenshot(_Page(), settings, job)  # type: ignore[arg-type]
     assert (os.stat(path).st_mode & 0o777) == 0o600
     assert (os.stat(settings.artifact_dir).st_mode & 0o777) == 0o700
+
+
+def test_failure_result_carries_job_type_b67() -> None:
+    # B-67: list_pagerunner_jobs reads payload["type"] — results must carry the job type
+    # (success path sets type=job.type in run_job; failure path via _failure_result)
+    import pagerunner.runner as runner_mod
+    from pagerunner.errors import SelectorNotFound
+
+    result = runner_mod._failure_result(
+        "j-1", SelectorNotFound("nope"), datetime.now(UTC), job_type="browse"
+    )
+    assert result.type == "browse"
+    assert result.status == "failed"
+    # old cached results without the field still validate (optional, default None)
+    from pagerunner.models.result import Result
+
+    old = Result.model_validate(
+        {
+            "job_id": "old",
+            "status": "success",
+            "started_at": "2026-12-08T00:00:00Z",
+            "finished_at": "2026-12-08T00:00:01Z",
+        }
+    )
+    assert old.type is None
