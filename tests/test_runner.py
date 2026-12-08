@@ -457,3 +457,25 @@ def test_record_video_falls_back_to_glob_when_path_raises(
     assert result.video is not None and result.video.endswith("vid-0004.webm")
     assert Path(result.video).read_bytes() == b"webm-bytes"
     assert not tmp_webm.exists()  # moved out of the record dir
+
+
+def test_capture_screenshot_file_and_dir_are_owner_only(settings: Settings) -> None:
+    # B-66: evidence screenshot must be 0600 and artifact_dir 0700 (was 0664 before)
+    import os
+
+    import pagerunner.runner as runner_mod
+    from pagerunner.models.job import Job
+
+    class _Page:
+        def screenshot(self, **kwargs: object) -> None:
+            Path(str(kwargs["path"])).write_bytes(b"png")  # fake playwright write
+
+        def locator(self, selector: str) -> object:
+            return object()
+
+    job = Job.model_validate(
+        {"job_id": "perm-1", "type": "screenshot", "url": "https://example.com"}
+    )
+    path = runner_mod._capture_screenshot(_Page(), settings, job)  # type: ignore[arg-type]
+    assert (os.stat(path).st_mode & 0o777) == 0o600
+    assert (os.stat(settings.artifact_dir).st_mode & 0o777) == 0o700

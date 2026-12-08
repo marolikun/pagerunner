@@ -26,6 +26,7 @@ from .executor.steps.form_submit import run_form_submit
 from .executor.steps.screenshot import run_screenshot
 from .executor.steps.session import release_device_session
 from .inbound.validator import enforce_ref_host_scoping, resolve_auth_ref, validate_job
+from .maintenance import harden_artifact_dir
 from .models.job import Job
 from .models.result import ErrorPayload, Result
 from .session.credentials import CredentialStore
@@ -308,7 +309,7 @@ def _capture_screenshot(
     mask_selectors: list[str] | None = None,
     timeout_ms: float | None = None,
 ) -> str:
-    settings.artifact_dir.mkdir(parents=True, exist_ok=True)
+    harden_artifact_dir(settings.artifact_dir)  # B-66: mkdir + 0700
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
     extension = "jpg" if job.image_format == "jpeg" else "png"
     path = settings.artifact_dir / f"{safe_id}.{extension}"
@@ -331,6 +332,7 @@ def _capture_screenshot(
             element_kwargs["timeout"] = min(timeout_ms, _ELEMENT_SCREENSHOT_WAIT_CAP_MS)
         try:
             locator.screenshot(path=str(path), **element_kwargs)
+            _chmod_owner_only(path)  # B-66: evidence is owner-only
             return str(path)
         except PlaywrightError as exc:
             # best-effort evidence: an uncapturable element must not cost the job its
@@ -341,7 +343,17 @@ def _capture_screenshot(
                 exc,
             )
     page.screenshot(path=str(path), full_page=job.full_page, **kwargs)
+    _chmod_owner_only(path)  # B-66: evidence is owner-only (was 0664 before)
     return str(path)
+
+
+def _chmod_owner_only(path: Path) -> None:
+    """B-66: evidence files are owner-only (0600). Best-effort with a warning — a
+    missing/unwritable file must not fail the job's evidence path."""
+    try:
+        os.chmod(path, 0o600)
+    except OSError as exc:
+        logger.warning("cannot chmod %s to 0600: %s", path, exc)
 
 
 def _video_source(page: Page) -> str | None:
@@ -361,7 +373,7 @@ def _finalize_video(src_hint: str | None, job: Job, settings: Settings) -> str |
     Falls back to the newest .webm in the record dir when the hint path is unusable.
     Best-effort: never raises, returns None when no video was recorded."""
     try:
-        settings.artifact_dir.mkdir(parents=True, exist_ok=True)
+        harden_artifact_dir(settings.artifact_dir)  # B-66: mkdir + 0700
         src = Path(src_hint) if src_hint else None
         if src is None or not src.is_file():
             tmp_dir = settings.artifact_dir / ".video-tmp"

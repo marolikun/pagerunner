@@ -303,3 +303,51 @@ def test_siteprofile_init_rejects_bad_host_and_unknown_field(
     assert main(["siteprofile", "init", "bad..host"]) == 2
     monkeypatch.setattr(getpass, "getpass", lambda prompt="": "x")
     assert main(["siteprofile", "init", "campact.de", "--fields", "nope"]) == 2
+
+
+def test_artifacts_prune_cli_uses_retention_setting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import os
+    import time
+
+    art = tmp_path / "artifacts"
+    art.mkdir()
+    old = art / "job-old.png"
+    old.write_bytes(b"x")
+    past = time.time() - 100 * 86_400
+    os.utime(old, (past, past))
+    new = art / "job-new.png"
+    new.write_bytes(b"x")
+    monkeypatch.setenv("PAGE_RUNNER_ARTIFACT_DIR", str(art))
+    monkeypatch.setenv("PAGE_RUNNER_ARTIFACT_RETENTION_DAYS", "90")
+    assert main(["artifacts", "prune"]) == 0
+    out = capsys.readouterr().out
+    assert "pruned 1 artifact(s)" in out
+    assert "job-old.png" in out
+    assert not old.exists() and new.exists()
+
+
+def test_artifacts_prune_cli_days_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import os
+    import time
+
+    art = tmp_path / "artifacts"
+    art.mkdir()
+    mid = art / "job-mid.png"
+    mid.write_bytes(b"x")
+    past = time.time() - 10 * 86_400
+    os.utime(mid, (past, past))
+    monkeypatch.setenv("PAGE_RUNNER_ARTIFACT_DIR", str(art))
+    monkeypatch.setenv("PAGE_RUNNER_ARTIFACT_RETENTION_DAYS", "90")
+    # override: 5 days -> the 10-day-old file is pruned despite the 90-day setting
+    assert main(["artifacts", "prune", "--days", "5"]) == 0
+    assert "pruned 1 artifact(s)" in capsys.readouterr().out
+    assert not mid.exists()
+    # --days 0 disables pruning
+    mid.write_bytes(b"x")
+    assert main(["artifacts", "prune", "--days", "0"]) == 0
+    assert "pruned 0 artifact(s)" in capsys.readouterr().out
+    assert mid.exists()
