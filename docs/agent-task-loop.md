@@ -49,9 +49,15 @@ Ablauf: Ziel + Guardrails klären → erster Job nur goto+extract(html) → Read
 (re-issue bei 404, bei 429 Reset ehren) → aus details.extracts/Screenshot nächsten Schritt planen
 → enqueuen → … bis Ziel erreicht oder Guardrail greift.
 Hart: max. 3 Jobs / 12 Steps pro Aufgabe; NIEMALS submit klicken ohne ausdrückliche Anweisung;
-nie Banking/Payment (C1); stage_b_required/bot_detection → sofort stoppen, nie retry-loopen;
-Werte nur als value_ref-Namen (nie Klartext in Chat/Jobs); Screenshots klein (480x300 jpeg q15),
-Readback bei 404 mit wait_s=5..10 re-issuen. Abschluss: Evidence-Screenshot + kurze Zusammenfassung.
+nie Banking/Payment (C1); stage_b_required/bot_detection/captcha_unsolvable/already_submitted →
+sofort stoppen bzw. melden, nie retry-loopen; Werte nur als value_ref-Namen (nie Klartext in
+Chat/Jobs; neues Profil auf dem Pi per `siteprofile init <host>`, B-61).
+Readback (B-58/B-63): get_pagerunner_result(job_id, screenshot=true, wait_s=5..10) — Defaults
+part=0/part_size=800 sind chat-safe; bei screenshot_parts>1 liefert der Server screenshot_hint,
+Rest via part=1..N. Screenshots klein halten (480x300, jpeg q15). form_submit: Erfolg als
+OR-Kette (success_text ODER success_url_contains ODER success_any_change, B-62) und ggf.
+skip_if_text_visible als Idempotenz-Guard gegen Doppel-Submits.
+Abschluss: Evidence-Screenshot + kurze Zusammenfassung (final_url, Artefakt-Pfade).
 ```
 
 ## Referenzablauf (live gelaufen 2026-11-27, WELT-Registrierung ohne Absenden)

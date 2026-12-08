@@ -51,6 +51,13 @@ melden, nie loopen.
 **2b. Job-History (B-45):** `list_pagerunner_jobs(limit=20, status=…)` zeigt die letzten Jobs
 (neueste zuerst, Metadaten only) — für „was lief zuletzt / welcher Job war das?“; Details +
 Screenshot eines Jobs weiterhin via `get_pagerunner_result(job_id, …)`.
+**5b. Vage „Aufgaben“ (B-48, Aufgaben-Loop):** bei Anweisungen wie „geh auf X, such Y, fülle aus,
+nicht absenden“ nicht jeden Schritt einzeln enqueuen, sondern den iterativen Loop fahren —
+siehe `docs/agent-task-loop.md` (Schrittfolge + harte Guardrails: max. 3 Jobs / 12 Steps,
+nie Submit ohne ausdrückliche Freigabe, bei `stage_b_required`/`bot_detection` sofort stoppen).
+Readback-Defaults sind chat-safe (`part=0`/`part_size=800`, B-58/B-63); bei
+`form_submit` `success_any_change` + `skip_if_text_visible` nutzen (B-62).
+
 
 **6. Feedback an den User — so soll es aussehen** (strukturiert, faktenbasiert, kurz):
 - **Titel + Stand** (Datum, Uhrzeit UTC)

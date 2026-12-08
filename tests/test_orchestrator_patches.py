@@ -180,6 +180,7 @@ def test_backlog_refresh_statuses() -> None:
         "B-63",
         "B-60",
         "B-45",
+        "B-48",
     ):
         row = next(line for line in backlog.splitlines() if line.startswith(f"| {row_id} "))
         assert "| done |" in row, row_id
