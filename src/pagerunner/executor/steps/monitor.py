@@ -43,7 +43,10 @@ def _baseline_dir(state_dir: Path) -> Path:
 
 
 def _baseline_file(state_dir: Path, job: Job) -> Path:
-    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
+    # stable key across polls: watch_name (job_id must be fresh per enqueue — intake 409 /
+    # --job-file dedupe — so job_id alone would create a new baseline on every run)
+    key = job.watch_name or job.job_id
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", key)
     return _baseline_dir(state_dir) / f"{safe_id}.{job.watch_what}.txt"
 
 
@@ -136,6 +139,7 @@ def run_monitor(
     return {
         "changed": changed,
         "baseline_created": baseline_created,
+        "watch_name": job.watch_name or job.job_id,
         "what": job.watch_what,
         "selector": job.watch_selector,
         "chars": len(content),

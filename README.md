@@ -116,9 +116,13 @@ A monitor job navigates (optional `auth`, stage C2 like browse jobs), reads the 
 content and compares it with a baseline stored **on the Pi** (`<state_dir>/monitor/<job_id>.<what>.txt`, 0600):
 
 ```json
-{"job_id": "prices-0001", "type": "monitor", "url": "https://example.com/prices",
- "watch_selector": "#price-list", "watch_what": "text", "timeout_s": 60}
+{"job_id": "prices-0042", "type": "monitor", "url": "https://example.com/prices",
+ "watch_name": "prices", "watch_selector": "#price-list", "watch_what": "text", "timeout_s": 60}
 ```
+
+`watch_name` is the **stable baseline key** across polls: every enqueue needs a fresh
+`job_id` (intake answers 409 on duplicates), so the baseline is keyed by `watch_name`
+(default: `job_id` for one-shot runs). Without it every poll would create a new baseline.
 
 - `watch_selector` optional (default: whole page); `watch_what` = `text` (default) or `html`;
   `watch_max_chars` clamps the compared content (default 100000); `reset_baseline: true`
