@@ -25,6 +25,61 @@
    }
   },
   "/api/intake/jobs": {
+   "get": {
+    "summary": "List Pagerunner Jobs",
+    "operationId": "list_pagerunner_jobs",
+    "description": "B-45 job history: newest first, metadata only (never screenshot bytes). Query params: limit (default 20, max 100), status filter (success|failed|stage_b_required). Each entry: job_id, type, status, error taxonomy+message on failure, final_url, started_at, finished_at, has_screenshot, screenshot_parts (if chunked). Small gateway-safe response; use get_pagerunner_result for full detail/screenshots of one job.",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 20,
+       "minimum": 1,
+       "maximum": 100
+      }
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "enum": ["success", "failed", "stage_b_required"]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Array of recent job summaries, newest first",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "required": ["job_id", "status"],
+          "properties": {
+           "job_id": {"type": "string"},
+           "type": {"type": "string"},
+           "status": {"type": "string", "enum": ["success", "failed", "stage_b_required"]},
+           "error_taxonomy": {"type": "string"},
+           "error_message": {"type": "string"},
+           "final_url": {"type": ["string", "null"]},
+           "started_at": {"type": "string"},
+           "finished_at": {"type": ["string", "null"]},
+           "has_screenshot": {"type": "boolean"},
+           "screenshot_parts": {"type": "integer"}
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
    "post": {
     "summary": "Enqueue Intake Job",
     "operationId": "enqueue_pagerunner_job",

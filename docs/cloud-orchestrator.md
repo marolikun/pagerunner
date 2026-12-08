@@ -109,6 +109,14 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
    `tools/patches/orchestrator-intake-connector.patch`; click-through:
    `docs/studio-connector-setup.md`. Remaining: Slack/e-mail → webhook triggers
    (`create_trigger` MCP tools) hitting the same intake route.
+   **B-45 job history (Spec done, PR #125):** `GET /api/intake/jobs` (operation_id
+   `list_pagerunner_jobs`, query `limit` default 20/max 100, optional `status` filter) →
+   array of job summaries newest-first (job_id, type, status, error_taxonomy/message,
+   final_url, started/finished_at, has_screenshot, screenshot_parts) — metadata only, no
+   screenshot bytes, gateway-safe. Orchestrator-Implementierung als Patch
+   `tools/patches/orchestrator-job-list.patch` (GET-Handler im Intake-Jobs-Router +
+   `db/accessors`-Abfrage auf `results`), dann Studio-Connector re-importieren → neues
+   MCP-Tool `list_pagerunner_jobs` im Chat.
 
 ## Follow-up order after the cloud queue exists
 
