@@ -48,6 +48,10 @@ Switch): **nie retryen** — Geräte-Idle-Timeout (~180 s) abwarten oder Gerät 
 (runbook §9). Bei Bot-Erkennung/Captcha-Gates: sauber abbrechen und `stage_b_required`
 melden, nie loopen.
 
+**2b. Job-History (B-45):** `list_pagerunner_jobs(limit=20, status=…)` zeigt die letzten Jobs
+(neueste zuerst, Metadaten only) — für „was lief zuletzt / welcher Job war das?“; Details +
+Screenshot eines Jobs weiterhin via `get_pagerunner_result(job_id, …)`.
+
 **6. Feedback an den User — so soll es aussehen** (strukturiert, faktenbasiert, kurz):
 - **Titel + Stand** (Datum, Uhrzeit UTC)
 - **Ist-Zustand End-to-End** mit konkreten Job-IDs und was im Result drin/fehlt (welche

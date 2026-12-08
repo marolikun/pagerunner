@@ -179,6 +179,7 @@ def test_backlog_refresh_statuses() -> None:
         "B-62",
         "B-63",
         "B-60",
+        "B-45",
     ):
         row = next(line for line in backlog.splitlines() if line.startswith(f"| {row_id} "))
         assert "| done |" in row, row_id
@@ -274,3 +275,18 @@ def test_partial_hint_patch_applies_after_chat_defaults_on_real_route(tmp_path: 
     text = route.read_text(encoding="utf-8")
     assert "screenshot_hint" in text
     assert "index < total - 1" in text
+
+
+def test_spec_has_list_pagerunner_jobs_operation() -> None:
+    import json
+
+    spec = json.loads((REPO / "docs/orchestrator-intake.openapi.json").read_text(encoding="utf-8"))
+    get_op = spec["paths"]["/api/intake/jobs"]["get"]
+    assert get_op["operationId"] == "list_pagerunner_jobs"  # B-45
+    params = {p["name"]: p for p in get_op["parameters"]}
+    assert params["limit"]["schema"]["default"] == 20
+    assert params["limit"]["schema"]["maximum"] == 100
+    assert "status" in params
+    item = get_op["responses"]["200"]["content"]["application/json"]["schema"]["items"]
+    assert set(item["required"]) == {"job_id", "status"}
+    assert "has_screenshot" in item["properties"]
