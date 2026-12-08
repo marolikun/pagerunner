@@ -221,8 +221,8 @@ The mock-site checks 3–5 are also automated as integration tests in CI
   Consent/Logins, Bot-Detection-Reputation) wird wöchentlich verschlüsselt gesichert:
   Timer `pagerunner-profile-backup.timer` (weekly, persistent) → `profilebackup create` + `prune`.
   Backups: `<state_dir>/profile-backups/profile-<UTC>.tar.gz.enc` (Fernet, gleicher Vault-Key wie
-  der Credential-Store `<credentials_store>.key`, Datei 0600, Dir 0700; nur `chromium/`, nie
-  `values.json`/Credentials). Anzahl: `PAGE_RUNNER_PROFILE_BACKUP_KEEP` (default 4, 0 = alle behalten),
+  der Credential-Store `<credentials_store>.key`, Datei 0600, Dir 0700; alle Browser-Profil-Dirs `chromium*` (inkl. Worker-Profile
+  `chromium-w<i>` bei B-22), nie `values.json`/Credentials). Anzahl: `PAGE_RUNNER_PROFILE_BACKUP_KEEP` (default 4, 0 = alle behalten),
   Dir-Override: `PAGE_RUNNER_PROFILE_BACKUP_DIR`. Manuell: `sudo -u pagerunner … -m pagerunner profilebackup create|list|prune [--keep N]`.
   **Restore** (z. B. nach SD-Karten-Tausch): `sudo systemctl stop pagerunner`, dann
   `sudo -u pagerunner … -m pagerunner profilebackup restore <file> [--force]`, dann `sudo systemctl start pagerunner`.

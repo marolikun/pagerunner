@@ -144,3 +144,30 @@ def test_chromium_running_detection(tmp_path: Path) -> None:
     assert backup_mod._chromium_running(_fake_proc(tmp_path, chrome=True)) is True
     assert backup_mod._chromium_running(_fake_proc(tmp_path)) is False
     assert backup_mod._chromium_running(str(tmp_path / "missing")) is False
+
+
+def test_backup_includes_worker_profiles_but_never_values_json(tmp_path: Path) -> None:
+    # B-68: chromium + chromium-w1 are backed up, values.json never
+    import io
+    import tarfile
+
+    profile = _profile(tmp_path)  # has chromium/ + values.json
+    worker = tmp_path / "profile" / "chromium-w1" / "Default"
+    worker.mkdir(parents=True)
+    (worker / "Cookies").write_bytes(b"worker-cookies")
+    key = Fernet.generate_key()
+    backups = tmp_path / "backups"
+    out = create_profile_backup(profile, backups, key, proc_root=_fake_proc(tmp_path), now=_NOW)
+
+    data = Fernet(key).decrypt(out.read_bytes())
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        names = tar.getnames()
+    assert any(n.startswith("chromium/") for n in names)
+    assert any(n.startswith("chromium-w1/") for n in names)
+    assert not any("values.json" in n for n in names)
+
+    target = tmp_path / "r"
+    restore_profile_backup(out, target, key, proc_root=_fake_proc(tmp_path))
+    assert (target / "chromium" / "Default" / "Cookies").read_bytes() == b"cookie-db"
+    assert (target / "chromium-w1" / "Default" / "Cookies").read_bytes() == b"worker-cookies"
+    assert not (target / "values.json").exists()
