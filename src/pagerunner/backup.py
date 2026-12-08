@@ -16,13 +16,15 @@ from .errors import RunnerError
 logger = logging.getLogger("pagerunner")
 
 # B-47 (G6 from azure-vs-pagerunner.md): encrypted backup of the persistent Chromium
-# profile (<profile_dir>/chromium). Loss of that profile = consent banners and logins
-# gone, bot-detection reputation reset. The backup is a tar.gz of ONLY the chromium
-# subdir — profile_dir also holds values.json (plaintext profile values) which must
-# NEVER land in a backup — encrypted with the same Fernet vault key as the credential
-# store (<credentials_store>.key), stored 0600 in the backup dir (0700).
+# profile(s). Loss of a profile = consent banners and logins gone, bot-detection
+# reputation reset. The backup is a tar.gz of ONLY the browser profile subdirs
+# (`chromium`, and with B-22 concurrency also the `chromium-w<i>` worker profiles) —
+# profile_dir also holds values.json (plaintext profile values) which must NEVER land
+# in a backup — encrypted with the same Fernet vault key as the credential store
+# (<credentials_store>.key), stored 0600 in the backup dir (0700).
 
 PROFILE_SUBDIR = "chromium"
+PROFILE_SUBDIR_GLOB = "chromium*"  # B-68: includes worker profiles chromium-w<i>
 BACKUP_NAME_RE = re.compile(r"^profile-\d{8}T\d{6}Z\.tar\.gz\.enc$")
 
 
@@ -78,9 +80,11 @@ def create_profile_backup(
             "a chromium process is running — stop the pagerunner service (or wait for the "
             "current job to finish) before backup/restore: never two browsers on one profile"
         )
-    src = profile_dir / PROFILE_SUBDIR
-    if not src.is_dir():
-        raise RunnerError(f"no chromium profile at {src} — nothing to back up")
+    # B-68: back up ALL browser profile subdirs (chromium + chromium-w<i> workers),
+    # never values.json or other files in profile_dir
+    subdirs = sorted(p for p in profile_dir.glob(PROFILE_SUBDIR_GLOB) if p.is_dir())
+    if not subdirs:
+        raise RunnerError(f"no chromium profile at {profile_dir}/chromium* — nothing to back up")
     _harden_dir(backup_dir)
     stamp = _timestamp(now)
     out = backup_dir / f"profile-{stamp}.tar.gz.enc"
@@ -90,7 +94,8 @@ def create_profile_backup(
         # never be world-readable, even for the seconds before the chmod below
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as fh, tarfile.open(fileobj=fh, mode="w:gz") as tar:
-            tar.add(src, arcname=PROFILE_SUBDIR)
+            for sub in subdirs:
+                tar.add(sub, arcname=sub.name)
         encrypted = Fernet(key).encrypt(tmp.read_bytes())
         out.write_bytes(encrypted)
         os.chmod(out, 0o600)
@@ -149,10 +154,12 @@ def restore_profile_backup(
             "a chromium process is running — stop the pagerunner service before restore: "
             "never two browsers on one profile"
         )
-    existing = target_dir / PROFILE_SUBDIR
-    if existing.is_dir() and any(existing.iterdir()) and not force:
+    # B-68: refuse when ANY existing profile subdir (chromium, chromium-w<i>) is non-empty
+    existing = [p for p in target_dir.glob(PROFILE_SUBDIR_GLOB) if p.is_dir() and any(p.iterdir())]
+    if existing and not force:
+        names = ", ".join(p.name for p in existing)
         raise RunnerError(
-            f"{existing} already exists and is non-empty — pass --force to overwrite "
+            f"{names} already exist and are non-empty — pass --force to overwrite "
             "(stop the pagerunner service first)"
         )
     try:
@@ -164,4 +171,4 @@ def restore_profile_backup(
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         tar.extractall(target_dir, filter="data")
     logger.info("profile restored from %s into %s", backup_file.name, target_dir)
-    return existing
+    return target_dir / PROFILE_SUBDIR
