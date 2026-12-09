@@ -461,3 +461,38 @@ the bridge: `sudo systemctl disable --now local-orchestrator`.
 | Result report fails | orchestrator endpoint down | check `network_error` in logs; the result is spooled in `/var/lib/pagerunner/outbox` and re-sent automatically (`ls` the dir, health shows `outbox_pending`) |
 | Jobs report taxonomy `bot_detection` or `captcha_unsolvable` (with `details.bot_wall` = which pattern matched where) | site runs a bot wall / captcha challenge (Cloudflare, reCAPTCHA, hCaptcha, Friendly Captcha frcapi, DataDome, …) — the runner detects it after navigation/login/cookie banner and after every browse step (B-36), instead of failing with a misleading `selector_not_found` on the challenge page | **never retry the same job** — stop and report to the human (stage B). Options: wait and retry later with a warmed profile, or do the step manually. Extend `data/bot_wall_patterns.txt` (`url:`/`text:` patterns) if a specific site needs it; override file via `PAGE_RUNNER_BOT_WALL_PATTERNS_FILE`. Evidence screenshot is attached to the failed result |
 | Single-user lockout on a LAN device: message page „If a user is logged in already, …“ (even `/logoff.htm` unreachable), jobs report taxonomy `session_blocked` | device allows only one active web session (e.g. DrayTek SmartLite); the session lives server-side until the device's own idle timeout (`web_timeout.js`, ~180 s) — a client-side logout/cookie drop cannot force it off | wait for the device timeout, or reboot the device if urgent; never retry against the lockout. Runner-side: B-51 releases the session after every auth job (`logout_url`/`logout_selector` + `isolate_session`, outcome `session_released`), B-56 reports `session_blocked` with the matched marker instead of a misleading `selector_not_found` |
+
+## 10. Self-hosted CI-Runner auf dem Pi (B-64)
+
+Der `integration`-Job des Workflows `ci` läuft auf einem **self-hosted Runner auf dem Pi**
+(Label `pi`, Runner-Name `pi-runner`) — dort ist headful Chromium unter xvfb bewährt stabil
+(der pagerunner-Service läuft genau so), im Gegensatz zu den flaky GH-hosted-Runnern (B-60).
+Der Runner pollt **outbound** nach GitHub — passt zur Outbound-only-Architektur. Self-hosted
+ist sicher, weil der Job nur auf `push` nach `main` feuert, nie auf Fork-PRs.
+
+**Einmalig einrichten** (Token aus GitHub UI: Repo → Settings → Actions → Runners → „New runner“ → Linux/ARM64 kopieren — Token wird nie geloggt oder committet):
+
+```bash
+cd /opt/pagerunner
+sudo -E env ACTIONS_RUNNER_TOKEN=<token-aus-der-ui> bash tools/install-actions-runner.sh
+# dry-run ohne Token/Netz: bash tools/install-actions-runner.sh --dry-run
+```
+
+Das Skript lädt `actions-runner-linux-arm64` (gepinnt, default `RUNNER_VERSION=2.338.2`) nach
+`/opt/actions-runner`, registriert den Runner (`config.sh --unattended`, Name `pi-runner`,
+Label `pi`) und installiert+startet `deploy/actions-runner.service` (läuft als `pagerunner`,
+Env: `PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers`, `PLAYWRIGHT_NODEJS_PATH=/usr/bin/node`,
+`PAGERUNNER_CHROMIUM_NO_SANDBOX=1`).
+
+**Verifizieren:** `systemctl is-active actions-runner.service`; GitHub UI → Settings → Actions →
+Runners zeigt `pi-runner` als „Idle"; nach dem nächsten Push auf `main` läuft der Job
+`integration` im Workflow `ci` auf dem Pi (Actions-Tab → Run → Job „integration“ → „Running on
+pi-runner“). Der Job testet den gepushten Commit: `PYTHONPATH=$GITHUB_WORKSPACE/src` mit dem
+Service-Venv `/opt/pagerunner/.venv` (nicht das editable /opt/pagerunner), headful via `xvfb-run`.
+
+**Deinstallieren:** GitHub UI → Runners → Runner entfernen, dann
+`sudo systemctl disable --now actions-runner.service && sudo rm -rf /opt/actions-runner`.
+
+Hinweis: ist der Pi offline, bleibt der non-blocking `integration`-Job in der Queue hängen
+(continue-on-error) und läuft beim nächsten Push — merges blockiert das nie (`unit` ist der
+gate, auf GH-hosted).

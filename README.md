@@ -201,7 +201,10 @@ Or without make: `ruff check . && black --check . && mypy && pytest -q`.
 
 Tests marked `integration` (`pytest -m integration`) run the executor end-to-end
 against `mocksite/` and need a Playwright chromium build; they are skipped
-automatically when chromium is unavailable. CI runs the full suite.
+automatically when chromium is unavailable. CI runs the full suite: the required `unit`
+job on GitHub-hosted runners, the non-blocking `integration` job on a **self-hosted runner
+on the Pi** (label `pi`, see `docs/runbook.md` §10, B-64) — outbound-only, so it fits the
+architecture.
 
 ## Repository layout
 
