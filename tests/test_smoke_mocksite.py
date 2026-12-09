@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import random
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +13,8 @@ from pagerunner.config import Settings
 from pagerunner.runner import run_job
 from pagerunner.session.credentials import CredentialStore
 from pagerunner.session.profile import ProfileStore
+
+MOCKSITE_DIR = Path(__file__).resolve().parent.parent / "mocksite"
 
 pytestmark = pytest.mark.integration
 
@@ -740,3 +745,90 @@ def test_two_parallel_jobs_with_isolated_profiles_succeed(
     assert results["b"].status == "success"  # type: ignore[attr-defined]
     assert Path(settings.profile_dir / "chromium-a").is_dir()
     assert Path(settings.profile_dir / "chromium-b").is_dir()
+
+
+# --- B-59: raw post step (CGI device fallback) ---
+
+
+class _PostEchoHandler(SimpleHTTPRequestHandler):
+    """GET serves the mocksite; POST echoes method/length/body so a post step can verify."""
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length).decode("utf-8", "replace")
+        payload = f"posted:{self.command}:{len(body)}:{body[:64]}".encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def test_browse_post_step_smoke(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    handler = partial(_PostEchoHandler, directory=str(MOCKSITE_DIR))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        job = _browse_job(
+            base,
+            job_id="smoke-browse-post",
+            steps=[
+                {
+                    "action": "post",
+                    "url": "/port_set.cgi?g_port_state=0xEF",
+                    "method": "POST",
+                    "body": "g_port_state=0xEF",
+                    "expect_status": 200,
+                    "expect_text": "posted:POST:16:g_port_state=0xEF",
+                }
+            ],
+        )
+        result = run_job(job, settings, store=store, rng=rng)
+        assert result.status == "success", result.error
+        assert result.details is not None and "extracts" in result.details
+        rec = result.details["extracts"][0]
+        assert rec["what"] == "post"
+        assert rec["method"] == "POST"
+        assert rec["status"] == 200
+        assert "g_port_state=0xEF" in rec["preview"]
+        # query string stripped from the reported URL (anti-leak, like final_url)
+        assert rec["url"] == f"{base}/port_set.cgi"
+        assert rec["path"] is not None and Path(rec["path"]).is_file()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_browse_post_step_http_error_smoke(
+    settings: Settings,
+    store: ProfileStore,
+    rng: random.Random,
+    mocksite_base: str,
+    browser_available: bool,
+) -> None:
+    if not browser_available:
+        pytest.skip("playwright chromium is not installed in this environment")
+    # plain http.server answers POST with 501 -> expect_status=200 must fail cleanly
+    job = _browse_job(
+        mocksite_base,
+        job_id="smoke-browse-post-501",
+        steps=[
+            {"action": "post", "url": "/nope.cgi", "body": "a=1", "expect_status": 200},
+        ],
+    )
+    result = run_job(job, settings, store=store, rng=rng)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.taxonomy == "page_structure_changed"
+    assert "expected HTTP 200, got 501" in result.error.message

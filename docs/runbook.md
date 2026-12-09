@@ -227,6 +227,12 @@ The mock-site checks 3–5 are also automated as integration tests in CI
   **Restore** (z. B. nach SD-Karten-Tausch): `sudo systemctl stop pagerunner`, dann
   `sudo -u pagerunner … -m pagerunner profilebackup restore <file> [--force]`, dann `sudo systemctl start pagerunner`.
   Guard: Backup/Restore verweigern sich, solange ein Chromium-Prozess läuft (nie zwei Browser auf einem Profil).
+- **Politeness (B-27):** mit `PAGE_RUNNER_MIN_JOB_DELAY_S` (globaler Mindestabstand zwischen
+  Job-Starts) und `PAGE_RUNNER_PER_HOST_DELAY_S` (Mindestabstand pro Ziel-Host) in
+  `/etc/pagerunner/env` (Sekunden, default `0` = aus). Erzwungen vor jedem Job-Start, auch bei
+  mehreren Workern (B-22) — Zustand persistent in `<state_dir>/politeness.json` (0600, Dir
+  0700), überlebt Restarts. Gewartete Zeit steht im Journal (`B-27 politeness: waited …`) und
+  im Result als `details.politeness_waited_s`.
 - systemd `ReadWritePaths` allows writes only under `/var/lib/pagerunner` and
   `/opt/pagerunner` — new features must not write elsewhere without extending the unit.
 - Stop: `sudo systemctl stop pagerunner` (chromium children are killed via `KillMode=mixed`).
