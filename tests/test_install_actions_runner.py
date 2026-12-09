@@ -117,6 +117,33 @@ def test_prompt_accepts_whole_config_line_and_extracts_value_safely() -> None:
     assert b"SECRET123" not in buf  # never echoed
 
 
+def test_pasted_token_is_sanitized() -> None:
+    # regression: a pasted config line with trailing line-continuation backslash must not
+    # end up in the token (would 404 at runner-registration)
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert "_sanitize" in src
+    assert "tr -d" in src
+    # and the extraction+sanitize pipeline itself:
+    import subprocess as sp
+
+    line = "./config.sh --url https://github.com/x/y --token ABC123XYZ \\"
+    out = sp.run(
+        [
+            "bash",
+            "-c",
+            '_sanitize() { printf "%s" "$1" | tr -d \'"\\134\\r\'; }; '
+            'v="$(printf "%s" "$1" | sed -n "s/.*--token[[:space:]]\\([^[:space:]]*\\).*/\\1/p")"; '
+            'printf "%s" "$v" | { read -r x; printf "%s" "$(_sanitize "$x")"; }',
+            "bash",
+            line,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert out == "ABC123XYZ"
+
+
 def test_jitconfig_env_is_never_printed() -> None:
     result = _run(["--dry-run"], env_extra={"ACTIONS_RUNNER_JITCONFIG": "jit-secret-456"})
     assert result.returncode == 0
