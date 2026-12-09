@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# tools/install-actions-runner.sh — install + register + enable the GitHub Actions
+# self-hosted runner on the Pi (B-64). The runner polls GitHub outbound only, which fits
+# the outbound-only architecture of this project.
+#
+# Registration token: GitHub UI → repo "marolikun/pagerunner" → Settings → Actions →
+# Runners → "New runner" → Linux / ARM64 → copy the token. Pass it via env or --token.
+# The token is NEVER printed, logged, or written to disk by this script.
+#
+# Usage:
+#   sudo -E env ACTIONS_RUNNER_TOKEN=<token> bash tools/install-actions-runner.sh
+#   bash tools/install-actions-runner.sh --token <token>
+#   bash tools/install-actions-runner.sh --dry-run        # plan only, no network, no token
+#
+# Env overrides: RUNNER_VERSION (default 2.338.2), RUNNER_NAME (default pi-runner),
+#                RUNNER_LABELS (default "pi"), RUNNER_DIR (default /opt/actions-runner),
+#                REPO_URL (default https://github.com/marolikun/pagerunner)
+set -euo pipefail
+
+RUNNER_VERSION="${RUNNER_VERSION:-2.338.2}"
+RUNNER_NAME="${RUNNER_NAME:-pi-runner}"
+RUNNER_LABELS="${RUNNER_LABELS:-pi}"
+RUNNER_DIR="${RUNNER_DIR:-/opt/actions-runner}"
+REPO_URL="${REPO_URL:-https://github.com/marolikun/pagerunner}"
+TOKEN="${ACTIONS_RUNNER_TOKEN:-}"
+DRY_RUN=0
+
+log() { printf '[install-actions-runner] %s\n' "$*"; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --token) TOKEN="${2:?--token needs a value}"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help)
+      sed -n '2,17p' "$0"; exit 0 ;;
+    *) echo "unknown arg: $1" >&2; exit 2 ;;
+  esac
+done
+
+ASSET="actions-runner-linux-arm64-${RUNNER_VERSION}.tar.gz"
+URL="https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/${ASSET}"
+
+plan() {
+  log "plan (dry-run):"
+  log "  download  $URL"
+  log "  extract   into $RUNNER_DIR (owner pagerunner)"
+  log "  config    $RUNNER_DIR/config.sh --url $REPO_URL --name $RUNNER_NAME --labels '$RUNNER_LABELS' --unattended (token via env, not shown)"
+  log "  install   deploy/actions-runner.service -> /etc/systemd/system/ + daemon-reload"
+  log "  enable    systemctl enable --now actions-runner.service"
+  log "  verify    systemctl is-active actions-runner; journalctl -u actions-runner -n 20"
+}
+
+if [[ $DRY_RUN -eq 1 ]]; then
+  plan
+  exit 0
+fi
+
+if [[ -z "$TOKEN" ]]; then
+  echo "error: no registration token — set ACTIONS_RUNNER_TOKEN or pass --token <token>" >&2
+  echo "get it from: repo → Settings → Actions → Runners → New runner (Linux, ARM64)" >&2
+  exit 2
+fi
+if [[ "$(id -u)" -ne 0 ]]; then
+  echo "error: run with sudo (the script uses sudo internally only where needed)" >&2
+  echo "usage: sudo -E env ACTIONS_RUNNER_TOKEN=<token> bash tools/install-actions-runner.sh" >&2
+  exit 2
+fi
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+log "downloading $URL"
+curl -fsSL -o "/tmp/${ASSET}" "$URL"
+
+log "installing into $RUNNER_DIR"
+install -d -o pagerunner -g pagerunner "$RUNNER_DIR"
+tar -xzf "/tmp/${ASSET}" -C "$RUNNER_DIR"
+chown -R pagerunner:pagerunner "$RUNNER_DIR"
+rm -f "/tmp/${ASSET}"
+
+log "registering runner '$RUNNER_NAME' (labels: $RUNNER_LABELS) for $REPO_URL"
+# token stays in the environment of this one command; never echoed, never written
+sudo -u pagerunner env ACTIONS_RUNNER_TOKEN="$TOKEN" \
+  "$RUNNER_DIR/config.sh" --url "$REPO_URL" --token "$TOKEN" \
+  --name "$RUNNER_NAME" --labels "$RUNNER_LABELS" --unattended --work _work
+
+log "installing systemd unit"
+install -m 0644 "$REPO_ROOT/deploy/actions-runner.service" /etc/systemd/system/actions-runner.service
+systemctl daemon-reload
+systemctl enable --now actions-runner.service
+
+log "done — verify:"
+log "  systemctl is-active actions-runner.service"
+log "  journalctl -u actions-runner.service -n 20 --no-pager"
+log "  GitHub UI: repo → Settings → Actions → Runners (runner 'pi-runner' should be 'Idle')"
+log "  then push to main: the 'integration' job of workflow 'ci' runs on this runner (B-64)"
+log "removal: repo → Settings → Actions → Runners → remove runner, then:"
+log "  sudo systemctl disable --now actions-runner.service && sudo rm -rf $RUNNER_DIR"

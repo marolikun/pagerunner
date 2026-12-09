@@ -1,0 +1,27 @@
+[Unit]
+Description=GitHub Actions self-hosted runner (pi-runner, label "pi" — B-64)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pagerunner
+Group=pagerunner
+WorkingDirectory=/opt/actions-runner
+ExecStart=/opt/actions-runner/run.sh
+Restart=always
+RestartSec=10
+TimeoutStopSec=30
+KillMode=mixed
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+# the runner writes work/tool caches under /opt/actions-runner; jobs may pip-cache in $HOME
+ReadWritePaths=/opt/actions-runner /home/pagerunner/.cache
+# prebuilt chromium + node from the pagerunner setup (see runbook §10)
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers
+Environment=PLAYWRIGHT_NODEJS_PATH=/usr/bin/node
+Environment=PAGERUNNER_CHROMIUM_NO_SANDBOX=1
+
+[Install]
+WantedBy=multi-user.target

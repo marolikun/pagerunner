@@ -51,37 +51,61 @@ jobs:
         run: pytest -q -m "not integration" --cov=pagerunner --cov-report=term-missing
 
   # Browser integration tests (mocksite, chromium) — main pushes only, never blocking.
-  # B-60 fixes in place: headful under xvfb, --disable-dev-shm-usage (GH /dev/shm=64MB),
-  # PAGERUNNER_CHROMIUM_NO_SANDBOX=1, watchdog kills the playwright driver (#120),
-  # smoke jobs use timeout_s=80 so the watchdog fires at 110s < 120s pytest-timeout.
+  # B-64: runs on the Pi's self-hosted runner (label `pi`, runner name `pi-runner`) where
+  # chromium is proven stable headful under xvfb (the pagerunner service does this all day)
+  # — the GH-hosted runners wedged repeatedly (B-60). Self-hosted is safe here: the job
+  # only fires on main pushes (github.event_name == 'push'), never on fork PRs.
+  # The GH-hosted setup steps are kept behind `if: runner.name != 'pi-runner'` as a
+  # fallback in case the job is ever pointed at ubuntu-latest again.
   integration:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: unit
     continue-on-error: true
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, pi]
+    env:
+      # Pi paths (used on pi-runner): prebuilt browsers + node from the pagerunner setup
+      PLAYWRIGHT_BROWSERS_PATH: /opt/pagerunner-browsers
+      PLAYWRIGHT_NODEJS_PATH: /usr/bin/node
+      PAGERUNNER_CHROMIUM_NO_SANDBOX: 1
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v7.1.0
+        if: runner.name != 'pi-runner'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - name: Install dependencies
+        if: runner.name != 'pi-runner'
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       - name: Install package (editable, src layout)
+        if: runner.name != 'pi-runner'
         run: pip install -e .
       - name: Cache playwright browsers
+        if: runner.name != 'pi-runner'
         uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
       - name: Install chromium
+        if: runner.name != 'pi-runner'
         run: python -m playwright install --with-deps chromium
       - name: Install xvfb (headful under Xvfb like on the Pi, B-60)
+        if: runner.name != 'pi-runner'
         run: sudo apt-get update && sudo apt-get install -y xvfb
+      # B-60 fixes in place: headful under xvfb, PAGERUNNER_CHROMIUM_NO_SANDBOX=1,
+      # watchdog kills the playwright driver (#120), smoke jobs use timeout_s=80 so the
+      # watchdog fires at 110s < 120s pytest-timeout.
       - name: pytest integration (headful under xvfb, non-blocking)
-        run: PAGERUNNER_CHROMIUM_NO_SANDBOX=1 xvfb-run -a pytest -q -m integration
+        run: |
+          if [ "${RUNNER_NAME:-}" = "pi-runner" ]; then
+            # B-64: Pi — reuse the service venv; PYTHONPATH points at the CHECKOUT, so the
+            # tested code is the pushed commit (not the editable /opt/pagerunner install)
+            PYTHONPATH="$GITHUB_WORKSPACE/src" xvfb-run -a /opt/pagerunner/.venv/bin/python -m pytest -q -m integration
+          else
+            PAGERUNNER_CHROMIUM_NO_SANDBOX=1 xvfb-run -a pytest -q -m integration
+          fi
