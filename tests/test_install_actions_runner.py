@@ -54,6 +54,37 @@ def test_version_and_labels_overridable_in_plan() -> None:
     assert "pi2" in result.stdout and "pi,gpu" in result.stdout
 
 
+def test_interactive_prompt_when_tty_and_no_token() -> None:
+    # no token in env/args + stdin is a tty -> the script must ASK (read -s) instead of
+    # failing; in the sandbox we are not root, so after the prompt it exits 2 (root check)
+    import os
+    import pty
+    import select
+    import time
+
+    pid, fd = pty.fork()
+    if pid == 0:
+        env = {k: v for k, v in os.environ.items() if k != "ACTIONS_RUNNER_TOKEN"}
+        os.execvpe("bash", ["bash", str(SCRIPT)], env)
+    buf = b""
+    deadline = time.time() + 5
+    while time.time() < deadline and b"token" not in buf.lower():
+        r, _, _ = select.select([fd], [], [], 0.5)
+        if r:
+            try:
+                buf += os.read(fd, 4096)
+            except OSError:
+                break
+    os.write(fd, b"dummy-token\n")
+    _, status = os.waitpid(pid, 0)
+    os.close(fd)
+    assert b"token" in buf.lower()  # prompt was shown
+    # sandbox is not root -> after the prompt the root check fires (exit 2)
+    assert os.waitstatus_to_exitcode(status) == 2
+    # the typed token must not be echoed back by read -s
+    assert b"dummy-token" not in buf
+
+
 def test_rerun_removes_existing_registration() -> None:
     # re-run safe: if .credentials exists, the old registration is removed before
     # config.sh runs (config.sh would otherwise refuse with "already configured")
