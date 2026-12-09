@@ -22,6 +22,8 @@ def test_dry_run_plans_without_token_or_network() -> None:
     assert "config.sh" in out and "--unattended" in out
     assert "actions-runner.service" in out and "enable --now" in out
     assert "pi-runner" in out and "'pi'" in out
+    # CI venv with dev deps (pytest) must be part of the plan (B-64 live fix)
+    assert "/opt/pagerunner-ci-venv" in out and "requirements-dev.txt" in out
     # plan must not contain any token (none was given)
     assert "token" not in out.lower() or "not shown" in out
 
