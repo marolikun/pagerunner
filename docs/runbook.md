@@ -481,17 +481,20 @@ sudo bash tools/install-actions-runner.sh
 # dry-run ohne Token/Netz: bash tools/install-actions-runner.sh --dry-run
 ```
 
-Das Skript lädt `actions-runner-linux-arm64` (gepinnt, default `RUNNER_VERSION=2.338.2`) nach
-`/opt/actions-runner`, registriert den Runner (`config.sh --unattended`, Name `pi-runner`,
-Label `pi`) und installiert+startet `deploy/actions-runner.service` (läuft als `pagerunner`,
-Env: `PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers`, `PLAYWRIGHT_NODEJS_PATH=/usr/bin/node`,
-`PAGERUNNER_CHROMIUM_NO_SANDBOX=1`).
+Das Skript lädt `actions-runner-linux-arm64` (gepinnt, default `PI_RUNNER_VERSION=2.338.2`) nach
+`/opt/actions-runner`, erstellt das CI-Venv `/opt/pagerunner-ci-venv` (aus `requirements-dev.txt` —
+das Service-Venv `/opt/pagerunner/.venv` hat nur Runtime-Deps, **kein pytest**), registriert den
+Runner (`config.sh --unattended`, Name `pi-runner`, Label `pi`) und installiert+startet
+`deploy/actions-runner.service` (läuft als `pagerunner`, Env: `PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers`,
+`PLAYWRIGHT_NODEJS_PATH=/usr/bin/node`, `PAGERUNNER_CHROMIUM_NO_SANDBOX=1`).
+Achte auf die systemd-Härtung der Unit: `ReadWritePaths` darf nur Pfade enthalten, die es auch
+gibt — sonst schlägt das Mount-Namespacing mit `226/NAMESPACE` fehl und der Service crash-loopt.
 
 **Verifizieren:** `systemctl is-active actions-runner.service`; GitHub UI → Settings → Actions →
 Runners zeigt `pi-runner` als „Idle"; nach dem nächsten Push auf `main` läuft der Job
 `integration` im Workflow `ci` auf dem Pi (Actions-Tab → Run → Job „integration“ → „Running on
 pi-runner“). Der Job testet den gepushten Commit: `PYTHONPATH=$GITHUB_WORKSPACE/src` mit dem
-Service-Venv `/opt/pagerunner/.venv` (nicht das editable /opt/pagerunner), headful via `xvfb-run`.
+CI-Venv `/opt/pagerunner-ci-venv` (nicht das editable /opt/pagerunner), headful via `xvfb-run`.
 
 **Deinstallieren:** GitHub UI → Runners → Runner entfernen, dann
 `sudo systemctl disable --now actions-runner.service && sudo rm -rf /opt/actions-runner`.

@@ -54,6 +54,8 @@ plan() {
   log "  download  $URL"
   log "  extract   into $PI_RUNNER_DIR (owner pagerunner)"
   log "  config    $PI_RUNNER_DIR/config.sh --url $REPO_URL --name $PI_RUNNER_NAME --labels '$PI_RUNNER_LABELS' --unattended (token/jitconfig via env/prompt, not shown)"
+  log "  ci-venv   /opt/pagerunner-ci-venv with requirements-dev.txt (pytest etc.; the"
+  log "            service venv /opt/pagerunner/.venv has runtime deps only)"
   log "  install   deploy/actions-runner.service -> /etc/systemd/system/ + daemon-reload"
   log "  enable    systemctl enable --now actions-runner.service"
   log "  verify    systemctl is-active actions-runner; journalctl -u actions-runner -n 20"
@@ -111,6 +113,12 @@ install -d -o pagerunner -g pagerunner "$PI_RUNNER_DIR"
 tar -xzf "/tmp/${ASSET}" -C "$PI_RUNNER_DIR"
 chown -R pagerunner:pagerunner "$PI_RUNNER_DIR"
 rm -f "/tmp/${ASSET}"
+
+log "creating CI venv /opt/pagerunner-ci-venv (dev deps incl. pytest for integration tests)"
+python3 -m venv --help >/dev/null 2>&1 || apt-get install -y python3-venv
+python3 -m venv /opt/pagerunner-ci-venv
+/opt/pagerunner-ci-venv/bin/pip install -q -r "$REPO_ROOT/requirements-dev.txt"
+chown -R pagerunner:pagerunner /opt/pagerunner-ci-venv
 
 if [[ -n "$JIT" ]]; then
   log "registering runner via JIT config for $REPO_URL (name/labels come from the dialog)"

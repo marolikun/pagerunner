@@ -103,9 +103,10 @@ jobs:
       - name: pytest integration (headful under xvfb, non-blocking)
         run: |
           if [ "${RUNNER_NAME:-}" = "pi-runner" ]; then
-            # B-64: Pi — reuse the service venv; PYTHONPATH points at the CHECKOUT, so the
-            # tested code is the pushed commit (not the editable /opt/pagerunner install)
-            PYTHONPATH="$GITHUB_WORKSPACE/src" xvfb-run -a /opt/pagerunner/.venv/bin/python -m pytest -q -m integration
+            # B-64: Pi — dedicated CI venv (dev deps incl. pytest; the service venv has
+            # runtime deps only). PYTHONPATH points at the CHECKOUT, so the tested code is
+            # the pushed commit (not the editable /opt/pagerunner install)
+            PYTHONPATH="$GITHUB_WORKSPACE/src" xvfb-run -a /opt/pagerunner-ci-venv/bin/python -m pytest -q -m integration
           else
             PAGERUNNER_CHROMIUM_NO_SANDBOX=1 xvfb-run -a pytest -q -m integration
           fi

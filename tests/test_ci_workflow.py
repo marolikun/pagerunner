@@ -43,7 +43,8 @@ def test_integration_runs_on_selfhosted_pi_label_b64() -> None:
     run = integration["steps"][-1]["run"]
     assert "pi-runner" in run
     assert "PYTHONPATH" in run and "GITHUB_WORKSPACE/src" in run
-    assert "/opt/pagerunner/.venv/bin/python" in run
+    # dedicated CI venv with dev deps (service venv has runtime deps only — no pytest)
+    assert "/opt/pagerunner-ci-venv/bin/python" in run
     assert "-m integration" in run
 
 
