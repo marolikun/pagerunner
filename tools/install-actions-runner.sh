@@ -78,6 +78,12 @@ chown -R pagerunner:pagerunner "$PI_RUNNER_DIR"
 rm -f "/tmp/${ASSET}"
 
 log "registering runner '$PI_RUNNER_NAME' (labels: $PI_RUNNER_LABELS) for $REPO_URL"
+# re-run safe: an existing registration would make config.sh refuse ("already
+# configured") — remove it first (e.g. after a wrong/placeholder token)
+if [[ -f "$PI_RUNNER_DIR/.credentials" ]]; then
+  log "existing registration found — removing it first (re-run safe)"
+  sudo -u pagerunner "$PI_RUNNER_DIR/config.sh" remove --token "$TOKEN" || true
+fi
 # token stays in the environment of this one command; never echoed, never written
 sudo -u pagerunner env ACTIONS_RUNNER_TOKEN="$TOKEN" \
   "$PI_RUNNER_DIR/config.sh" --url "$REPO_URL" --token "$TOKEN" \

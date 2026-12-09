@@ -54,6 +54,14 @@ def test_version_and_labels_overridable_in_plan() -> None:
     assert "pi2" in result.stdout and "pi,gpu" in result.stdout
 
 
+def test_rerun_removes_existing_registration() -> None:
+    # re-run safe: if .credentials exists, the old registration is removed before
+    # config.sh runs (config.sh would otherwise refuse with "already configured")
+    src = SCRIPT.read_text(encoding="utf-8")
+    assert ".credentials" in src
+    assert 'config.sh" remove --token' in src
+
+
 def test_reserved_runner_env_vars_do_not_leak_into_plan() -> None:
     # regression: on GitHub-hosted runners RUNNER_NAME etc. are reserved env vars —
     # the script must use the PI_RUNNER_* namespace and ignore them (B-64 CI fix)
