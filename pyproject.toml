@@ -80,6 +80,10 @@ testpaths = ["tests"]
 # hard per-test cap so a wedged browser test cannot hang CI for minutes
 # (the per-job watchdog already caps jobs at timeout_s+30s; this is the test-level backstop)
 addopts = "--timeout=120"
+# B-64 live RCA: the default signal method (SIGALRM) wedges Playwright's sync API driver —
+# multi-step browse tests then hang until the watchdog fires and retry (seen on GH runners
+# AND on the pi-runner). The thread method dumps a traceback without touching signals.
+timeout_method = "thread"
 # dump a traceback when a single test runs longer than this (diagnose hangs in CI logs)
 faulthandler_timeout = 60
 markers = [

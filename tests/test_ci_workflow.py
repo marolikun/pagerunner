@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import yaml  # type: ignore[import-untyped]  # types-PyYAML not in dev deps
 
-WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def _load() -> Any:
@@ -54,3 +56,12 @@ def test_integration_setup_steps_skip_on_pi_runner() -> None:
     # setup-python, pip install, playwright/xvfb installs are GH-hosted fallback only
     assert len(conditional) >= 5
     assert all(s["if"] == "runner.name != 'pi-runner'" for s in conditional)
+
+
+def test_pytest_timeout_uses_thread_method_not_signal() -> None:
+    # B-64 live RCA: pytest-timeout's default signal method (SIGALRM) wedges Playwright's
+    # sync API driver — browse smoke tests hung until the watchdog fired (GH + pi-runner)
+    cfg = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    ini = cfg["tool"]["pytest"]["ini_options"]
+    assert ini["timeout_method"] == "thread"
+    assert "--timeout=" in ini["addopts"]
