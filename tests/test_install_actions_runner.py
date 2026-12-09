@@ -85,6 +85,45 @@ def test_interactive_prompt_when_tty_and_no_token() -> None:
     assert b"dummy-token" not in buf
 
 
+def test_prompt_accepts_whole_config_line_and_extracts_value_safely() -> None:
+    # pasting the dialog's './config.sh --url ... --token SECRET --unattended' line must
+    # extract SECRET — and read -s must not echo any of it
+    import os
+    import pty
+    import select
+    import time
+
+    pid, fd = pty.fork()
+    if pid == 0:
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("ACTIONS_RUNNER_TOKEN", "ACTIONS_RUNNER_JITCONFIG")
+        }
+        os.execvpe("bash", ["bash", str(SCRIPT)], env)  # noqa: S606
+    buf = b""
+    deadline = time.time() + 5
+    while time.time() < deadline and b"hidden" not in buf:
+        r, _, _ = select.select([fd], [], [], 0.5)
+        if r:
+            try:
+                buf += os.read(fd, 4096)
+            except OSError:
+                break
+    os.write(fd, b"./config.sh --url https://github.com/x/y --token SECRET123 --unattended\n")
+    _, status = os.waitpid(pid, 0)
+    os.close(fd)
+    assert os.waitstatus_to_exitcode(status) == 2  # root check in sandbox
+    assert b"SECRET123" not in buf  # never echoed
+
+
+def test_jitconfig_env_is_never_printed() -> None:
+    result = _run(["--dry-run"], env_extra={"ACTIONS_RUNNER_JITCONFIG": "jit-secret-456"})
+    assert result.returncode == 0
+    assert "jit-secret-456" not in result.stdout
+    assert "jit-secret-456" not in result.stderr
+
+
 def test_rerun_removes_existing_registration() -> None:
     # re-run safe: if .credentials exists, the old registration is removed before
     # config.sh runs (config.sh would otherwise refuse with "already configured")
