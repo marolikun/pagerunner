@@ -613,7 +613,8 @@ def test_screenshot_job_on_botwall_page_reports_bot_detection(
         "timeout_s": 30,
     }
     result = run_job(job, settings, store=store, rng=rng)
-    assert result.status == "failed"
+    # B-36: stage-B taxonomies map to status "stage_b_required" (runner.py), not "failed"
+    assert result.status == "stage_b_required"
     assert result.error is not None
     assert result.error.taxonomy == "bot_detection"
     assert result.error.details["bot_wall"]["kind"] == "bot_wall_text"
@@ -640,7 +641,8 @@ def test_browse_job_on_captcha_frame_page_reports_captcha_unsolvable(
         timeout_s=30,
     )
     result = run_job(job, settings, store=store, rng=rng)
-    assert result.status == "failed"
+    # B-36: stage-B taxonomies map to status "stage_b_required" (runner.py), not "failed"
+    assert result.status == "stage_b_required"
     assert result.error is not None
     assert result.error.taxonomy == "captcha_unsolvable"
     assert result.error.details["bot_wall"]["kind"] == "captcha_frame"
