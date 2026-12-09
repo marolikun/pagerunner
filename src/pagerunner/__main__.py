@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import __version__
 from .backup import create_profile_backup, list_backups, prune_backups, restore_profile_backup
@@ -23,6 +24,7 @@ from .logging_config import configure_logging
 from .maintenance import prune_artifacts
 from .models.job import REF_NAME_PATTERN
 from .models.result import Result
+from .politeness import PolitenessTracker
 from .report.outbox import ResultOutbox, deliver
 from .runner import maybe_skip_duplicate, run_job
 from .session.credentials import CredentialStore, load_or_create_vault_key, vault_key_path
@@ -456,10 +458,34 @@ def _execute_once(raw: dict[str, Any], settings: Settings) -> Result:
         logger.info("duplicate job skipped", extra={"job_id": cached.job_id})
         result = cached
     else:
-        result = run_job(raw, settings)
+        result = _run_with_politeness(raw, settings, PolitenessTracker(settings.state_dir))
         processed.record(result)
     deliver(result, settings, outbox)
     outbox.flush(settings)
+    return result
+
+
+def _run_with_politeness(
+    raw: dict[str, Any], settings: Settings, politeness: PolitenessTracker, **run_kwargs: Any
+) -> Result:
+    """B-27: enforce the configured pacing (global min job delay + per-host delay) before
+    a job actually starts. The wait is logged and reported in result.details as
+    politeness_waited_s. Duplicates (cached results) never consume a turn."""
+    host = urlsplit(str(raw.get("url") or "")).hostname
+    waited = politeness.acquire_turn(
+        host,
+        min_job_delay_s=settings.min_job_delay_s,
+        per_host_delay_s=settings.per_host_delay_s,
+    )
+    if waited > 0:
+        logger.info(
+            "B-27 politeness: waited %.1fs before job start",
+            waited,
+            extra={"job_id": raw.get("job_id"), "host": host},
+        )
+    result = run_job(raw, settings, **run_kwargs)
+    if waited > 0:
+        result.details = {**(result.details or {}), "politeness_waited_s": round(waited, 3)}
     return result
 
 
@@ -494,6 +520,7 @@ def _worker_loop(
     state: HealthState,
     stop: threading.Event,
     flush_lock: threading.Lock,
+    politeness: PolitenessTracker | None = None,
 ) -> None:
     """One daemon worker: poll -> dedupe -> run -> record -> deliver -> flush (B-22).
 
@@ -525,7 +552,14 @@ def _worker_loop(
                 result.type = str(raw["type"])  # B-67: backfill type for old cached results
             logger.info("duplicate job skipped", extra={"job_id": result.job_id})
         else:
-            result = run_job(raw, settings, profile_subdir=profile_subdir)
+            # B-27: pacing before the job starts (shared tracker, serialized across
+            # workers — with max_concurrency > 1 the per-host delay also spans workers)
+            if politeness is not None:
+                result = _run_with_politeness(
+                    raw, settings, politeness, profile_subdir=profile_subdir
+                )
+            else:
+                result = run_job(raw, settings, profile_subdir=profile_subdir)
             processed.record(result)
         with state.lock:
             state.jobs_processed += 1
@@ -551,6 +585,7 @@ def _run_daemon(settings: Settings) -> int:
     processed = ProcessedJobs(settings.state_dir)
     stop = threading.Event()
     flush_lock = threading.Lock()  # B-22: serialize outbox flushes across workers
+    politeness = PolitenessTracker(settings.state_dir)  # B-27: shared across workers
 
     def _handle_signal(_signum: int, _frame: FrameType | None) -> None:
         stop.set()
@@ -566,7 +601,9 @@ def _run_daemon(settings: Settings) -> int:
         _flush_outbox(settings, outbox, state)
     try:
         if workers == 1:
-            _worker_loop(0, settings, poller, outbox, processed, state, stop, flush_lock)
+            _worker_loop(
+                0, settings, poller, outbox, processed, state, stop, flush_lock, politeness
+            )
         else:
             # B-22: N worker threads; each polls independently (the claim is atomic
             # server-side / os.replace in the local orchestrator), runs the job on its
@@ -574,7 +611,17 @@ def _run_daemon(settings: Settings) -> int:
             threads = [
                 threading.Thread(
                     target=_worker_loop,
-                    args=(i, settings, poller, outbox, processed, state, stop, flush_lock),
+                    args=(
+                        i,
+                        settings,
+                        poller,
+                        outbox,
+                        processed,
+                        state,
+                        stop,
+                        flush_lock,
+                        politeness,
+                    ),
                     name=f"pagerunner-worker-{i}",
                     daemon=True,
                 )

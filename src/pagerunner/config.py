@@ -65,6 +65,11 @@ class Settings:
     health_host: str = "127.0.0.1"
     health_port: int = 8080
     max_concurrency: int = 1
+    # B-27 politeness (good-citizen pacing): minimum delay between job starts, globally
+    # and per target host. 0.0 = off (previous behaviour). Enforced before a job starts,
+    # persisted in <state_dir>/politeness.json so it survives restarts.
+    min_job_delay_s: float = 0.0
+    per_host_delay_s: float = 0.0
 
     def resolved_profile_backup_dir(self) -> Path:
         """B-47: profile backup dir; default <state_dir>/profile-backups."""
@@ -75,6 +80,17 @@ class Settings:
 
 def _parse_bool(raw: str) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+# B-27: politeness delays are seconds, clamped to [0, 24h]
+_MAX_DELAY_S = 86_400.0
+
+
+def _parse_delay(raw: str) -> float:
+    value = float(raw)
+    if value < 0:
+        raise ValueError(f"delay must be >= 0, got {value}")
+    return min(value, _MAX_DELAY_S)
 
 
 def load_settings(
@@ -159,4 +175,6 @@ def load_settings(
         health_host=health_host,
         health_port=int(get("PAGE_RUNNER_HEALTH_PORT", "8080")),
         max_concurrency=int(get("PAGE_RUNNER_MAX_CONCURRENCY", "1")),
+        min_job_delay_s=_parse_delay(get("PAGE_RUNNER_MIN_JOB_DELAY_S", "0")),
+        per_host_delay_s=_parse_delay(get("PAGE_RUNNER_PER_HOST_DELAY_S", "0")),
     )

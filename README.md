@@ -113,6 +113,8 @@ Password fields listed in `auth.mask_selectors` are masked in screenshots.
 | `PAGE_RUNNER_ARTIFACT_RETENTION_DAYS` | `90` | Evidence retention (B-44): artifacts older than this are pruned by `artifacts prune` / the daily timer; `0` = off |
 | `PAGE_RUNNER_PROFILE_BACKUP_DIR` | `<state_dir>/profile-backups` | Where encrypted profile backups (B-47/B-68) are stored |
 | `PAGE_RUNNER_PROFILE_BACKUP_KEEP` | `4` | How many profile backups to keep (`0` = keep all) |
+| `PAGE_RUNNER_MIN_JOB_DELAY_S` | `0` | Politeness (B-27): minimum delay in seconds between job starts, global; `0` = off |
+| `PAGE_RUNNER_PER_HOST_DELAY_S` | `0` | Politeness (B-27): minimum delay in seconds between two jobs targeting the same host (persisted in `<state_dir>/politeness.json`, survives restarts, thread-safe across workers); `0` = off |
 
 ## Monitoring jobs (B-21, `type: "monitor"`)
 

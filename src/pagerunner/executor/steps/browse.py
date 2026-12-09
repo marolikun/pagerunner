@@ -5,7 +5,7 @@ import random
 import re
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Frame, Locator, Page
@@ -31,6 +31,11 @@ from .form_submit import _accept_cookies, _fill_field, _navigate, _verify_succes
 from .login import run_login
 
 logger = logging.getLogger("pagerunner")
+
+# B-59 post step: default content type for CGI-style form posts; the response read-back is
+# clamped like extract (B-40) and appended to the same 0600 artifact file, so the
+# retention prune (B-44) covers it via the *.extract.txt pattern.
+_POST_DEFAULT_CONTENT_TYPE = "application/x-www-form-urlencoded"
 
 _STEP_WAIT_S = 15
 _SCROLL_DELTA = 400
@@ -252,6 +257,89 @@ def _extract(
     )
 
 
+def _post(
+    page: Page,
+    step: BrowseStep,
+    job: Job,
+    index: int,
+    extracts: list[dict[str, Any]],
+    artifact_dir: Path | None,
+) -> None:
+    """B-59: raw request step for CGI device UIs (e.g. ``port_set.cgi?g_port_state=0xEF``).
+
+    The request goes through the browser context's APIRequestContext, so the session
+    cookie of the (optional) auth login rides along — no credential is ever embedded in
+    the job (the body is a literal string; value_ref is rejected by the model). Policy:
+    the step URL gets the same stage-C1/plain-http guards as a goto step (validator), and
+    the bot-wall scan after EVERY step (B-36) still applies — never loop against a wall.
+
+    Verification: ``expect_status`` (exact match) or, when unset, any 2xx/3xx is accepted;
+    ``expect_text`` must appear in the response body. The response is recorded like an
+    extract read-back (full body appended to <artifact_dir>/<job_id>.extract.txt, 0600;
+    the result carries only status/chars/preview, and the URL is reported WITHOUT its
+    query string so form parameters never leak into the cloud result).
+    """
+    url = urljoin(page.url, _required(step, "url"))
+    method = step.method or "POST"
+    headers = {"Content-Type": step.content_type or _POST_DEFAULT_CONTENT_TYPE}
+    timeout_ms = _step_timeout_ms(step, job)
+    try:
+        response = page.context.request.fetch(
+            url, method=method, headers=headers, data=step.body, timeout=timeout_ms
+        )
+    except PlaywrightError as exc:
+        raise NetworkFailure(f"step post: request to {url} failed: {exc}") from exc
+    try:
+        response_text = response.text()
+    except PlaywrightError as exc:
+        raise NetworkFailure(f"step post: cannot read response body of {url}: {exc}") from exc
+    status = response.status
+    if step.expect_status is not None:
+        if status != step.expect_status:
+            raise PageStructureChanged(
+                f"step post {method} {url}: expected HTTP {step.expect_status}, got {status}"
+            )
+    elif not 200 <= status < 400:
+        raise NetworkFailure(f"step post {method} {url}: HTTP {status}")
+    if step.expect_text is not None and step.expect_text not in response_text:
+        raise PageStructureChanged(
+            f"step post {method} {url}: response body does not contain expected text "
+            f"{step.expect_text!r}"
+        )
+    # read-back record (same shape as extract); URL without query string (B-59 anti-leak)
+    parts = urlsplit(url)
+    reported_url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", parts.fragment))
+    max_chars = step.max_chars or _EXTRACT_DEFAULT_MAX_CHARS
+    content = response_text[:max_chars]
+    path: str | None = None
+    if artifact_dir is not None:
+        harden_artifact_dir(artifact_dir)  # B-66: mkdir + 0700
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", job.job_id)
+        file_path = artifact_dir / f"{safe_id}.extract.txt"
+        with file_path.open("a", encoding="utf-8") as fh:
+            fh.write(
+                f"--- step {index} post {method} {reported_url} status={status} "
+                f"chars={len(content)}/{len(response_text)} ---\n"
+            )
+            fh.write(content + "\n")
+        file_path.chmod(0o600)
+        path = str(file_path)
+    extracts.append(
+        {
+            "step": index,
+            "what": "post",
+            "method": method,
+            "url": reported_url,
+            "status": status,
+            "chars": len(content),
+            "full_chars": len(response_text),
+            "truncated": len(content) < len(response_text),
+            "path": path,
+            "preview": content[:_EXTRACT_PREVIEW_CHARS],
+        }
+    )
+
+
 def _run_step(
     page: Page,
     step: BrowseStep,
@@ -271,6 +359,10 @@ def _run_step(
         if extracts is None:
             raise RunnerError("internal error: extract step without extracts sink")
         _extract(page, step, job, index, extracts, artifact_dir, frame=frame)
+    elif step.action == "post":
+        if extracts is None:
+            raise RunnerError("internal error: post step without extracts sink")
+        _post(page, step, job, index, extracts, artifact_dir)
     elif step.action == "goto":
         _goto(page, step, job)
     elif step.action == "click":

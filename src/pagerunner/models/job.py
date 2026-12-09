@@ -48,6 +48,7 @@ class BrowseStep(BaseModel):
         "screenshot",
         "press",
         "extract",
+        "post",
     ]
     selector: str | None = Field(default=None, min_length=1, max_length=512)
     value_ref: str | None = Field(default=None, min_length=1, max_length=128)
@@ -55,6 +56,16 @@ class BrowseStep(BaseModel):
     text: str | None = Field(default=None, min_length=1, max_length=512)
     key: str | None = Field(default=None, min_length=1, max_length=32)
     timeout_s: int | None = Field(default=None, ge=1, le=3600)
+    # B-59 raw request step (fallback for CGI device UIs, e.g. port_set.cgi): the runner
+    # sends the request through the browser context (session cookies ride along) and
+    # verifies status / optional body text. The body is a LITERAL string and must never
+    # carry a value_ref — credentials belong to the auth block / session cookie, never
+    # embedded in a job (jobs travel through the cloud queue).
+    method: Literal["POST", "PUT", "PATCH"] = "POST"
+    body: str | None = Field(default=None, max_length=65_536)
+    content_type: str | None = Field(default=None, max_length=128)
+    expect_status: int | None = Field(default=None, ge=100, le=599)
+    expect_text: str | None = Field(default=None, max_length=512)
     # B-40 extract step: what to read back ("text" = inner_text, "html" = content/inner_html);
     # with selector set, only that subtree is read. Never carries values (no value_ref).
     what: Literal["text", "html"] | None = None
@@ -86,12 +97,18 @@ class BrowseStep(BaseModel):
             "scroll": (),
             "screenshot": (),
             "extract": ("what",),
+            "post": ("url",),
         }[self.action]
         for field in required:
             if getattr(self, field) is None:
                 raise ValueError(f"step action {self.action!r} requires {field!r}")
         if self.action == "extract" and self.value_ref is not None:
             raise ValueError("extract takes no value_ref (read-only step, carries no values)")
+        if self.action == "post" and self.value_ref is not None:
+            raise ValueError(
+                "post takes no value_ref — the body is a literal; credentials ride the "
+                "session cookie via the auth block, never a job field"
+            )
         if self.frame is not None and self.action not in self._FRAME_ACTIONS:
             raise ValueError(f"step action {self.action!r} does not support a frame target")
         if self.offset is not None and self.action != "extract":

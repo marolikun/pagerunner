@@ -82,6 +82,32 @@ Step-Aktionen: `goto` (url), `click`, `fill` (selector + `value_ref`), `check`,
   `path` und einer `preview` (max 1500 Zeichen) — Queue/Chat bleiben klein.
 - Nutzen: vage Anweisungen („such das Registrierungsformular“) — der Agent liest Seiten-Text
   statt nur Screenshots und kann Selektoren (`css=`/`label=`/`text=`/`role=`) gezielt wählen.
+
+### Step `post` (B-59) — Raw-Request für CGI-Geräte (z. B. `port_set.cgi`)
+
+```json
+{"action": "post", "url": "/port_set.cgi?g_port_state=0xEF", "method": "POST",
+ "body": "g_port_state=0xEF", "expect_status": 200, "expect_text": "ok"}
+```
+
+- `url` (Pflicht): Ziel-Endpunkt; relativ wird gegen die aktuelle Seite aufgelöst. Bekommt
+  **dieselben Stage-C-Guards wie `goto`** (Validator): C1 (banking/payment) immer nein,
+  plain `http://` nur für Loopback/private Hosts.
+- `method`: `POST` (default) | `PUT` | `PATCH`. `body`: literal String (max 64 KB) —
+  **kein `value_ref`** (Modell lehnt ab): Credentials fahren über die Session-Cookie des
+  `auth`-Blocks, nie eingebettet im Job (Jobs laufen durch die Cloud-Queue).
+- `content_type` (default `application/x-www-form-urlencoded`).
+- Der Request läuft über den Browser-Context (`context.request`) — Session-Cookies des
+  Logins sind inklusive. `timeout_s` des Steps begrenzt den Request.
+- Verifikation: `expect_status` (exakte Übereinstimmung) oder ohne Angabe „2xx/3xx ok“;
+  `expect_text` muss im Response-Body vorkommen. Verstöße → `page_structure_changed`,
+  HTTP ≥ 400 (ohne expect_status) → `network_error`, Request-Fehler → `network_error`.
+- Bot-Wall-Scan nach **jedem** Step (B-36) greift auch hier — nie gegen Bot-Erkennung loopen.
+- Read-back wie `extract`: voller (geclampter) Response-Body landet als
+  `artifacts/<job_id>.extract.txt` (0600, per Retention B-44 erfasst); das Result enthält
+  `details.extracts[]` mit `what: "post"`, `method`, `url` **ohne Query-String** (Anti-Leak,
+  wie `final_url`), `status`, `chars`, `path`, `preview` (max 1500 Zeichen).
+
 Optionaler `auth`-Block exakt wie heute bei Login-Jobs (B-10): `credential_ref`,
 `username_selector`, `password_selector`, `submit_selector`, `success_text` /
 `success_url_contains`, `mask_selectors` — nur bei C2-Opt-in, sonst `job_rejected`.
