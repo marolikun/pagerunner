@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import random
 import re
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -81,6 +82,7 @@ def run_browse(
     check_bot_wall(page, botwalls, context="after cookie banner")
     host = urlsplit(str(job.url)).hostname
     for index, step in enumerate(job.steps, start=1):
+        _t0 = time.monotonic()
         _run_step(
             page,
             step,
@@ -93,12 +95,21 @@ def run_browse(
             extracts=extracts,
             artifact_dir=artifact_dir,
         )
+        logger.info(
+            "browse step %d/%d %s done in %.1fs",
+            index,
+            len(job.steps),
+            step.action,
+            time.monotonic() - _t0,
+        )
         human_pause(rng)
         check_bot_wall(page, botwalls, context=f"after step {index} ({step.action})")
     humanize_motion(page, rng)
     check_bot_wall(page, botwalls, context="before success verification")
     if job.success_text or job.success_url_contains:
+        logger.info("browse: verifying success criteria (timeout_s=%s)", job.timeout_s)
         _verify_success(page, job)
+        logger.info("browse: success criteria met")
 
 
 def _step_timeout_ms(step: BrowseStep, job: Job) -> int:
