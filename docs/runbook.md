@@ -474,7 +474,10 @@ ist sicher, weil der Job nur auf `push` nach `main` feuert, nie auf Fork-PRs.
 
 ```bash
 cd /opt/pagerunner
-sudo -E env ACTIONS_RUNNER_TOKEN=<token-aus-der-ui> bash tools/install-actions-runner.sh
+sudo bash tools/install-actions-runner.sh
+# fragt interaktiv nach dem Token (read -s: kein Echo, landet nicht in der history)
+# Alternativen: sudo -E env ACTIONS_RUNNER_TOKEN=<token> bash tools/install-actions-runner.sh
+#               bash tools/install-actions-runner.sh --token <token>
 # dry-run ohne Token/Netz: bash tools/install-actions-runner.sh --dry-run
 ```
 

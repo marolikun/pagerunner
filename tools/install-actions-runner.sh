@@ -4,10 +4,12 @@
 # the outbound-only architecture of this project.
 #
 # Registration token: GitHub UI → repo "marolikun/pagerunner" → Settings → Actions →
-# Runners → "New runner" → Linux / ARM64 → copy the token. Pass it via env or --token.
+# Runners → "New runner" → Linux / ARM64 → copy the token. Pass it via env or --token,
+# or just paste it at the interactive prompt (read -s: no echo, NOT in shell history).
 # The token is NEVER printed, logged, or written to disk by this script.
 #
 # Usage:
+#   sudo bash tools/install-actions-runner.sh            # asks for the token (read -s)
 #   sudo -E env ACTIONS_RUNNER_TOKEN=<token> bash tools/install-actions-runner.sh
 #   bash tools/install-actions-runner.sh --token <token>
 #   bash tools/install-actions-runner.sh --dry-run        # plan only, no network, no token
@@ -55,9 +57,20 @@ if [[ $DRY_RUN -eq 1 ]]; then
   exit 0
 fi
 
+if [[ -z "$TOKEN" && $DRY_RUN -eq 0 ]]; then
+  if [[ -t 0 ]]; then
+    # interactive prompt: no echo, not written to shell history
+    read -s -r -p "[install-actions-runner] registration token (hidden): " TOKEN
+    echo
+  else
+    echo "error: no registration token — set ACTIONS_RUNNER_TOKEN, pass --token <token>," >&2
+    echo "or run interactively (tty) to be prompted. Get it from: repo → Settings →" >&2
+    echo "Actions → Runners → New runner (Linux, ARM64)" >&2
+    exit 2
+  fi
+fi
 if [[ -z "$TOKEN" ]]; then
-  echo "error: no registration token — set ACTIONS_RUNNER_TOKEN or pass --token <token>" >&2
-  echo "get it from: repo → Settings → Actions → Runners → New runner (Linux, ARM64)" >&2
+  echo "error: empty token" >&2
   exit 2
 fi
 if [[ "$(id -u)" -ne 0 ]]; then
