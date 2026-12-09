@@ -328,6 +328,9 @@ def test_browse_extract_step_returns_text_readback(
     job = _browse_job(
         mocksite_base,
         job_id="smoke-browse-extract",
+        # lands on krefeld.html — its h1 is "Rubrik Krefeld", NOT "Artikel" (article.html);
+        # the inherited default success_text made _verify_success spin the full timeout
+        success_text="Krefeld",
         steps=[
             {"action": "click", "selector": "#link-krefeld"},
             {"action": "wait_for_selector", "selector": "#search"},
@@ -479,6 +482,7 @@ def test_browse_frame_steps_menu_click_and_extract(
     job = _browse_job(
         mocksite_base,
         job_id="smoke-frames-0001",
+        success_text="Ziel geladen",  # panel_target.html h1
         url=f"{mocksite_base}/frameset.html",
         steps=[
             {"action": "click", "selector": "#go", "frame": "left"},
@@ -506,6 +510,7 @@ def test_browse_frame_steps_fill_and_submit_in_frame(
     job = _browse_job(
         mocksite_base,
         job_id="smoke-frames-0002",
+        success_text="Vielen Dank",  # shown in main frame after submit
         url=f"{mocksite_base}/frameset.html",
         steps=[
             {"action": "fill", "selector": "#name", "value_ref": "name", "frame": "main"},
@@ -785,6 +790,7 @@ def test_browse_post_step_smoke(
         job = _browse_job(
             base,
             job_id="smoke-browse-post",
+            success_text="Kontaktformular",  # GET / serves mocksite index.html
             steps=[
                 {
                     "action": "post",
