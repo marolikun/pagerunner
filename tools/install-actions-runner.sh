@@ -3,15 +3,18 @@
 # self-hosted runner on the Pi (B-64). The runner polls GitHub outbound only, which fits
 # the outbound-only architecture of this project.
 #
-# Registration token: GitHub UI → repo "marolikun/pagerunner" → Settings → Actions →
-# Runners → "New runner" → Linux / ARM64 → copy the token. Pass it via env or --token,
-# or just paste it at the interactive prompt (read -s: no echo, NOT in shell history).
-# The token is NEVER printed, logged, or written to disk by this script.
+# Registration token / JIT config: GitHub UI → repo "marolikun/pagerunner" → Settings →
+# Actions → Runners → "New runner" → Linux / ARM64. The Configure line shows
+# './config.sh --url ... --token <value>' (classic) or '--jitconfig <value>' (JIT).
+# Pass via env/arg, or paste value OR the whole config line at the interactive prompt
+# (read -s: no echo, NOT in shell history; the value is extracted, the rest discarded).
+# Token/JIT are NEVER printed, logged, or written to disk by this script.
 #
 # Usage:
-#   sudo bash tools/install-actions-runner.sh            # asks for the token (read -s)
+#   sudo bash tools/install-actions-runner.sh            # asks for token/jitconfig (read -s)
 #   sudo -E env ACTIONS_RUNNER_TOKEN=<token> bash tools/install-actions-runner.sh
-#   bash tools/install-actions-runner.sh --token <token>
+#   sudo -E env ACTIONS_RUNNER_JITCONFIG=<jit> bash tools/install-actions-runner.sh
+#   bash tools/install-actions-runner.sh --token <token> | --jitconfig <jit>
 #   bash tools/install-actions-runner.sh --dry-run        # plan only, no network, no token
 #
 # Env overrides: PI_RUNNER_VERSION (default 2.338.2), PI_RUNNER_NAME (default pi-runner),
@@ -25,6 +28,9 @@ PI_RUNNER_LABELS="${PI_RUNNER_LABELS:-pi}"
 PI_RUNNER_DIR="${PI_RUNNER_DIR:-/opt/actions-runner}"
 REPO_URL="${REPO_URL:-https://github.com/marolikun/pagerunner}"
 TOKEN="${ACTIONS_RUNNER_TOKEN:-}"
+# JIT config (newer "New runner" dialogs offer --jitconfig instead of --token; one-shot,
+# expires quickly) — accepted via env or --jitconfig, same "never printed" rule
+JIT="${ACTIONS_RUNNER_JITCONFIG:-}"
 DRY_RUN=0
 
 log() { printf '[install-actions-runner] %s\n' "$*"; }
@@ -32,6 +38,7 @@ log() { printf '[install-actions-runner] %s\n' "$*"; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --token) TOKEN="${2:?--token needs a value}"; shift 2 ;;
+    --jitconfig) JIT="${2:?--jitconfig needs a value}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help)
       sed -n '2,17p' "$0"; exit 0 ;;
@@ -46,7 +53,7 @@ plan() {
   log "plan (dry-run):"
   log "  download  $URL"
   log "  extract   into $PI_RUNNER_DIR (owner pagerunner)"
-  log "  config    $PI_RUNNER_DIR/config.sh --url $REPO_URL --name $PI_RUNNER_NAME --labels '$PI_RUNNER_LABELS' --unattended (token via env, not shown)"
+  log "  config    $PI_RUNNER_DIR/config.sh --url $REPO_URL --name $PI_RUNNER_NAME --labels '$PI_RUNNER_LABELS' --unattended (token/jitconfig via env/prompt, not shown)"
   log "  install   deploy/actions-runner.service -> /etc/systemd/system/ + daemon-reload"
   log "  enable    systemctl enable --now actions-runner.service"
   log "  verify    systemctl is-active actions-runner; journalctl -u actions-runner -n 20"
@@ -57,20 +64,30 @@ if [[ $DRY_RUN -eq 1 ]]; then
   exit 0
 fi
 
-if [[ -z "$TOKEN" && $DRY_RUN -eq 0 ]]; then
+if [[ -z "$TOKEN" && -z "$JIT" && $DRY_RUN -eq 0 ]]; then
   if [[ -t 0 ]]; then
-    # interactive prompt: no echo, not written to shell history
-    read -s -r -p "[install-actions-runner] registration token (hidden): " TOKEN
+    # interactive prompt: no echo, not written to shell history. Accepts the bare value
+    # OR the whole './config.sh --url ... --token <v>' / '--jitconfig <v>' line from the
+    # "New runner" dialog — the value is extracted, the rest discarded.
+    read -s -r -p "[install-actions-runner] token or config line from 'New runner' dialog (hidden): " INPUT
     echo
+    case "$INPUT" in
+      *--jitconfig*)
+        JIT="$(printf '%s' "$INPUT" | sed -n 's/.*--jitconfig[[:space:]]\([^[:space:]]*\).*/\1/p')" ;;
+      *--token*)
+        TOKEN="$(printf '%s' "$INPUT" | sed -n 's/.*--token[[:space:]]\([^[:space:]]*\).*/\1/p')" ;;
+      *) TOKEN="$INPUT" ;;
+    esac
   else
-    echo "error: no registration token — set ACTIONS_RUNNER_TOKEN, pass --token <token>," >&2
-    echo "or run interactively (tty) to be prompted. Get it from: repo → Settings →" >&2
-    echo "Actions → Runners → New runner (Linux, ARM64)" >&2
+    echo "error: no token/jitconfig — set ACTIONS_RUNNER_TOKEN / ACTIONS_RUNNER_JITCONFIG," >&2
+    echo "pass --token <t> / --jitconfig <j>, or run interactively (tty) to be prompted." >&2
+    echo "Get it from: repo → Settings → Actions → Runners → New runner (Linux, ARM64)" >&2
+    echo "— the Configure line shows './config.sh --url ... --token <value>' (or --jitconfig)" >&2
     exit 2
   fi
 fi
-if [[ -z "$TOKEN" ]]; then
-  echo "error: empty token" >&2
+if [[ -z "$TOKEN" && -z "$JIT" ]]; then
+  echo "error: empty token/jitconfig" >&2
   exit 2
 fi
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -90,17 +107,24 @@ tar -xzf "/tmp/${ASSET}" -C "$PI_RUNNER_DIR"
 chown -R pagerunner:pagerunner "$PI_RUNNER_DIR"
 rm -f "/tmp/${ASSET}"
 
-log "registering runner '$PI_RUNNER_NAME' (labels: $PI_RUNNER_LABELS) for $REPO_URL"
-# re-run safe: an existing registration would make config.sh refuse ("already
-# configured") — remove it first (e.g. after a wrong/placeholder token)
-if [[ -f "$PI_RUNNER_DIR/.credentials" ]]; then
-  log "existing registration found — removing it first (re-run safe)"
-  sudo -u pagerunner "$PI_RUNNER_DIR/config.sh" remove --token "$TOKEN" || true
+if [[ -n "$JIT" ]]; then
+  log "registering runner via JIT config for $REPO_URL (name/labels come from the dialog)"
+  # jitconfig is one-shot; never echoed, never written
+  sudo -u pagerunner env ACTIONS_RUNNER_JITCONFIG="$JIT" \
+    "$PI_RUNNER_DIR/config.sh" --jitconfig "$JIT" --unattended
+else
+  log "registering runner '$PI_RUNNER_NAME' (labels: $PI_RUNNER_LABELS) for $REPO_URL"
+  # re-run safe: an existing registration would make config.sh refuse ("already
+  # configured") — remove it first (e.g. after a wrong/placeholder token)
+  if [[ -f "$PI_RUNNER_DIR/.credentials" ]]; then
+    log "existing registration found — removing it first (re-run safe)"
+    sudo -u pagerunner "$PI_RUNNER_DIR/config.sh" remove --token "$TOKEN" || true
+  fi
+  # token stays in the environment of this one command; never echoed, never written
+  sudo -u pagerunner env ACTIONS_RUNNER_TOKEN="$TOKEN" \
+    "$PI_RUNNER_DIR/config.sh" --url "$REPO_URL" --token "$TOKEN" \
+    --name "$PI_RUNNER_NAME" --labels "$PI_RUNNER_LABELS" --unattended --work _work
 fi
-# token stays in the environment of this one command; never echoed, never written
-sudo -u pagerunner env ACTIONS_RUNNER_TOKEN="$TOKEN" \
-  "$PI_RUNNER_DIR/config.sh" --url "$REPO_URL" --token "$TOKEN" \
-  --name "$PI_RUNNER_NAME" --labels "$PI_RUNNER_LABELS" --unattended --work _work
 
 log "installing systemd unit"
 install -m 0644 "$REPO_ROOT/deploy/actions-runner.service" /etc/systemd/system/actions-runner.service
