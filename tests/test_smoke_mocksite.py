@@ -790,7 +790,7 @@ def test_browse_post_step_smoke(
                     "method": "POST",
                     "body": "g_port_state=0xEF",
                     "expect_status": 200,
-                    "expect_text": "posted:POST:16:g_port_state=0xEF",
+                    "expect_text": "posted:POST:17:g_port_state=0xEF",
                 }
             ],
         )
