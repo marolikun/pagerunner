@@ -135,6 +135,8 @@ log "installing systemd unit"
 install -m 0644 "$REPO_ROOT/deploy/actions-runner.service" /etc/systemd/system/actions-runner.service
 systemctl daemon-reload
 systemctl enable --now actions-runner.service
+# re-run safe: pick up a changed unit immediately even if the service was already active
+systemctl restart actions-runner.service
 
 log "done — verify:"
 log "  systemctl is-active actions-runner.service"

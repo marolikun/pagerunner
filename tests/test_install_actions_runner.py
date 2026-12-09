@@ -144,6 +144,19 @@ def test_pasted_token_is_sanitized() -> None:
     assert out == "ABC123XYZ"
 
 
+def test_service_unit_readwritepaths_only_existing_dirs() -> None:
+    # regression (B-64 live): ReadWritePaths must NOT list optional dirs like
+    # $HOME/.cache — if missing, systemd fails with 226/NAMESPACE before spawning
+    unit = (Path(__file__).resolve().parents[1] / "deploy" / "actions-runner.service").read_text(
+        encoding="utf-8"
+    )
+    rw = next(line for line in unit.splitlines() if line.startswith("ReadWritePaths="))
+    assert rw == "ReadWritePaths=/opt/actions-runner"
+    assert "ProtectSystem=strict" in unit
+    assert "User=pagerunner" in unit
+    assert "ExecStart=/opt/actions-runner/run.sh" in unit
+
+
 def test_jitconfig_env_is_never_printed() -> None:
     result = _run(["--dry-run"], env_extra={"ACTIONS_RUNNER_JITCONFIG": "jit-secret-456"})
     assert result.returncode == 0

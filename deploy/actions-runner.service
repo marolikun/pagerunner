@@ -16,8 +16,10 @@ KillMode=mixed
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-# the runner writes work/tool caches under /opt/actions-runner; jobs may pip-cache in $HOME
-ReadWritePaths=/opt/actions-runner /home/pagerunner/.cache
+# the runner writes work/tool/diags under /opt/actions-runner only — do NOT list
+# optional dirs like $HOME/.cache here: if they don't exist, systemd mount namespacing
+# fails with 226/NAMESPACE before the process even starts (B-64 live fix)
+ReadWritePaths=/opt/actions-runner
 # prebuilt chromium + node from the pagerunner setup (see runbook §10)
 Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/pagerunner-browsers
 Environment=PLAYWRIGHT_NODEJS_PATH=/usr/bin/node
