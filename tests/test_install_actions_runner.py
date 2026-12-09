@@ -43,8 +43,31 @@ def test_token_is_never_printed_even_in_dry_run_plan() -> None:
 def test_version_and_labels_overridable_in_plan() -> None:
     result = _run(
         ["--dry-run"],
-        env_extra={"RUNNER_VERSION": "2.338.1", "RUNNER_NAME": "pi2", "RUNNER_LABELS": "pi,gpu"},
+        env_extra={
+            "PI_RUNNER_VERSION": "2.338.1",
+            "PI_RUNNER_NAME": "pi2",
+            "PI_RUNNER_LABELS": "pi,gpu",
+        },
     )
     assert result.returncode == 0
     assert "actions-runner-linux-arm64-2.338.1.tar.gz" in result.stdout
     assert "pi2" in result.stdout and "pi,gpu" in result.stdout
+
+
+def test_reserved_runner_env_vars_do_not_leak_into_plan() -> None:
+    # regression: on GitHub-hosted runners RUNNER_NAME etc. are reserved env vars —
+    # the script must use the PI_RUNNER_* namespace and ignore them (B-64 CI fix)
+    result = _run(
+        ["--dry-run"],
+        env_extra={
+            "RUNNER_NAME": "GitHub Actions 999",
+            "RUNNER_VERSION": "9.9.9",
+            "RUNNER_DIR": "/evil",
+        },
+    )
+    assert result.returncode == 0
+    assert "pi-runner" in result.stdout
+    assert "GitHub Actions 999" not in result.stdout
+    assert "9.9.9" not in result.stdout
+    assert "/evil" not in result.stdout
+    assert "/opt/actions-runner" in result.stdout

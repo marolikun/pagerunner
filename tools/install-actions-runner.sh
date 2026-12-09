@@ -12,15 +12,15 @@
 #   bash tools/install-actions-runner.sh --token <token>
 #   bash tools/install-actions-runner.sh --dry-run        # plan only, no network, no token
 #
-# Env overrides: RUNNER_VERSION (default 2.338.2), RUNNER_NAME (default pi-runner),
-#                RUNNER_LABELS (default "pi"), RUNNER_DIR (default /opt/actions-runner),
+# Env overrides: PI_RUNNER_VERSION (default 2.338.2), PI_RUNNER_NAME (default pi-runner),
+#                PI_RUNNER_LABELS (default "pi"), PI_RUNNER_DIR (default /opt/actions-runner),
 #                REPO_URL (default https://github.com/marolikun/pagerunner)
 set -euo pipefail
 
-RUNNER_VERSION="${RUNNER_VERSION:-2.338.2}"
-RUNNER_NAME="${RUNNER_NAME:-pi-runner}"
-RUNNER_LABELS="${RUNNER_LABELS:-pi}"
-RUNNER_DIR="${RUNNER_DIR:-/opt/actions-runner}"
+PI_RUNNER_VERSION="${PI_RUNNER_VERSION:-2.338.2}"
+PI_RUNNER_NAME="${PI_RUNNER_NAME:-pi-runner}"
+PI_RUNNER_LABELS="${PI_RUNNER_LABELS:-pi}"
+PI_RUNNER_DIR="${PI_RUNNER_DIR:-/opt/actions-runner}"
 REPO_URL="${REPO_URL:-https://github.com/marolikun/pagerunner}"
 TOKEN="${ACTIONS_RUNNER_TOKEN:-}"
 DRY_RUN=0
@@ -37,14 +37,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-ASSET="actions-runner-linux-arm64-${RUNNER_VERSION}.tar.gz"
-URL="https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/${ASSET}"
+ASSET="actions-runner-linux-arm64-${PI_RUNNER_VERSION}.tar.gz"
+URL="https://github.com/actions/runner/releases/download/v${PI_RUNNER_VERSION}/${ASSET}"
 
 plan() {
   log "plan (dry-run):"
   log "  download  $URL"
-  log "  extract   into $RUNNER_DIR (owner pagerunner)"
-  log "  config    $RUNNER_DIR/config.sh --url $REPO_URL --name $RUNNER_NAME --labels '$RUNNER_LABELS' --unattended (token via env, not shown)"
+  log "  extract   into $PI_RUNNER_DIR (owner pagerunner)"
+  log "  config    $PI_RUNNER_DIR/config.sh --url $REPO_URL --name $PI_RUNNER_NAME --labels '$PI_RUNNER_LABELS' --unattended (token via env, not shown)"
   log "  install   deploy/actions-runner.service -> /etc/systemd/system/ + daemon-reload"
   log "  enable    systemctl enable --now actions-runner.service"
   log "  verify    systemctl is-active actions-runner; journalctl -u actions-runner -n 20"
@@ -71,17 +71,17 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 log "downloading $URL"
 curl -fsSL -o "/tmp/${ASSET}" "$URL"
 
-log "installing into $RUNNER_DIR"
-install -d -o pagerunner -g pagerunner "$RUNNER_DIR"
-tar -xzf "/tmp/${ASSET}" -C "$RUNNER_DIR"
-chown -R pagerunner:pagerunner "$RUNNER_DIR"
+log "installing into $PI_RUNNER_DIR"
+install -d -o pagerunner -g pagerunner "$PI_RUNNER_DIR"
+tar -xzf "/tmp/${ASSET}" -C "$PI_RUNNER_DIR"
+chown -R pagerunner:pagerunner "$PI_RUNNER_DIR"
 rm -f "/tmp/${ASSET}"
 
-log "registering runner '$RUNNER_NAME' (labels: $RUNNER_LABELS) for $REPO_URL"
+log "registering runner '$PI_RUNNER_NAME' (labels: $PI_RUNNER_LABELS) for $REPO_URL"
 # token stays in the environment of this one command; never echoed, never written
 sudo -u pagerunner env ACTIONS_RUNNER_TOKEN="$TOKEN" \
-  "$RUNNER_DIR/config.sh" --url "$REPO_URL" --token "$TOKEN" \
-  --name "$RUNNER_NAME" --labels "$RUNNER_LABELS" --unattended --work _work
+  "$PI_RUNNER_DIR/config.sh" --url "$REPO_URL" --token "$TOKEN" \
+  --name "$PI_RUNNER_NAME" --labels "$PI_RUNNER_LABELS" --unattended --work _work
 
 log "installing systemd unit"
 install -m 0644 "$REPO_ROOT/deploy/actions-runner.service" /etc/systemd/system/actions-runner.service
@@ -94,4 +94,4 @@ log "  journalctl -u actions-runner.service -n 20 --no-pager"
 log "  GitHub UI: repo → Settings → Actions → Runners (runner 'pi-runner' should be 'Idle')"
 log "  then push to main: the 'integration' job of workflow 'ci' runs on this runner (B-64)"
 log "removal: repo → Settings → Actions → Runners → remove runner, then:"
-log "  sudo systemctl disable --now actions-runner.service && sudo rm -rf $RUNNER_DIR"
+log "  sudo systemctl disable --now actions-runner.service && sudo rm -rf $PI_RUNNER_DIR"
