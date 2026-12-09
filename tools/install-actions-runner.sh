@@ -90,6 +90,11 @@ if [[ -z "$TOKEN" && -z "$JIT" ]]; then
   echo "error: empty token/jitconfig" >&2
   exit 2
 fi
+
+# strip paste artifacts from pasted values: line-continuation backslash, quotes, CR
+_sanitize() { printf '%s' "$1" | tr -d '"\134\r'; }
+TOKEN="$(_sanitize "$TOKEN")"
+JIT="$(_sanitize "$JIT")"
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "error: run with sudo (the script uses sudo internally only where needed)" >&2
   echo "usage: sudo -E env ACTIONS_RUNNER_TOKEN=<token> bash tools/install-actions-runner.sh" >&2
