@@ -75,3 +75,5 @@ Der Orchestrator-Patch ist gespiegelt als `tools/patches/orchestrator-piops-rout
 - **B-64 pi-runner**: Self-hosted CI auf dem Pi (Label `pi`) — Pattern auch für piops-CI nutzbar
 - Orchestrator-Bridge: PageRunner pollt `/jobs/next` + reportet `/results`; piops soll die
   piops-Pfade `/api/piops/jobs/next` + `/api/piops/results` bekommen (P-24)
+
+Rollback + RCA-Checkliste zum 401-Vorfall 2026-12-10: siehe [p24-rollback-rca.md](p24-rollback-rca.md).
