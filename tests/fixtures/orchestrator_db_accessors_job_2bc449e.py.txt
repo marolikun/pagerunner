@@ -1,0 +1,43 @@
+"""Accessor for the jobs queue table: enqueue + atomic single-statement claim."""
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from db import engine
+from db.models.job import JobRow
+
+
+class DuplicateJobError(Exception):
+    pass
+
+
+async def enqueue(job_id: str, payload: dict[str, Any]) -> None:
+    async with engine.get_session_maker()() as session:
+        session.add(JobRow(job_id=job_id, payload=json.dumps(payload)))
+        try:
+            await session.commit()
+        except IntegrityError as exc:
+            raise DuplicateJobError(job_id) from exc
+
+
+async def claim_next() -> str | None:
+    """Atomically claim the oldest unclaimed job and return its payload.
+
+    Single UPDATE ... RETURNING statement: atomic on Postgres and SQLite, so two
+    concurrent pollers can never claim the same row. Returns None when the queue is empty.
+    """
+    stmt = text(
+        "UPDATE jobs SET claimed_at = :now "
+        "WHERE id = (SELECT id FROM jobs WHERE claimed_at IS NULL "
+        "            ORDER BY created_at ASC LIMIT 1) "
+        "RETURNING payload"
+    )
+    async with engine.get_session_maker() as session:
+        result = await session.execute(stmt, {"now": datetime.now(UTC)})
+        row = result.first()
+        await session.commit()
+    return row[0] if row else None

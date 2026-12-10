@@ -1,0 +1,168 @@
+diff --git a/apps/api/src/api/routers/api/piops/_init_.py b/apps/api/src/api/routers/api/piops/_init_.py
+new file mode 100644
+index 0000000..7d2eec2
+--- /dev/null
++++ b/apps/api/src/api/routers/api/piops/_init_.py
+@@ -0,0 +1,35 @@
++"""PiOps-facing endpoints (P-24), mounted under /api/piops.
++
++Contract (marolikun/piops), mounted under /api/piops:
++- GET  /api/piops/jobs/next  -> 204 empty | 200 job JSON (type "exec" jobs only; one GET = one job)
++- POST /api/piops/results    -> 201 ack (form field "result" = result JSON)
++
++Auth: the PiOps contract key. The Pi sends it as ``Authorization: Bearer $PIOPS_API_KEY``
++and additionally as ``X-PiOps-Key``, because the Mistral Apps gateway strips
++``Authorization``/``X-Api-Key`` before proxying to the module (verified 2026-11-21 via a
++header dump) while forwarding custom ``X-*`` headers. Either header is accepted;
++comparison is constant-time. The key never appears in logs.
++"""
++
++import secrets
++
++from env.orchestrator import env as orchestrator_env
++from fastapi import Depends, HTTPException, Request, params
++
++segment = "piops"
++
++PIOPS_KEY_HEADER = "x-piops-key"
++
++
++def require_piops_key(request: Request) -> None:
++    key = orchestrator_env.piops_api_key
++    if not key:
++        raise HTTPException(status_code=401, detail="unauthorized")
++    bearer = request.headers.get("Authorization", "")
++    custom = request.headers.get(PIOPS_KEY_HEADER, "")
++    ok = secrets.compare_digest(f"Bearer {key}", bearer) or secrets.compare_digest(key, custom)
++    if not ok:
++        raise HTTPException(status_code=401, detail="unauthorized")
++
++
++dependencies: tuple[params.Depends, ...] = (Depends(require_piops_key),)
+diff --git a/apps/api/src/api/routers/api/piops/jobs/_init_.py b/apps/api/src/api/routers/api/piops/jobs/_init_.py
+new file mode 100644
+index 0000000..5606f06
+--- /dev/null
++++ b/apps/api/src/api/routers/api/piops/jobs/_init_.py
+@@ -0,0 +1 @@
++"""PiOps job queue routes: claim next exec job (GET /api/piops/jobs/next)."""
+diff --git a/apps/api/src/api/routers/api/piops/jobs/next.py b/apps/api/src/api/routers/api/piops/jobs/next.py
+new file mode 100644
+index 0000000..5f6ced8
+--- /dev/null
++++ b/apps/api/src/api/routers/api/piops/jobs/next.py
+@@ -0,0 +1,28 @@
++"""GET /api/piops/jobs/next — atomically claim the oldest queued PiOps exec job.
++
++One GET = one job. Supports long-poll via ?wait_s= (capped at 10 s; see B-39:
++the connector gateway cuts held requests somewhere between ~10 s and ~45 s).
++"""
++
++import asyncio
++
++from db.accessors.job import claim_next_exec
++from fastapi import APIRouter, Response
++
++router = APIRouter()
++
++_WAIT_S_MAX = 10.0
++
++
++@router.get("", include_in_schema=False)
++async def next_piops_job(wait_s: float = 0.0) -> Response:
++    deadline = min(max(wait_s, 0.0), _WAIT_S_MAX)
++    waited = 0.0
++    payload = await claim_next_exec()
++    while payload is None and waited < deadline:
++        await asyncio.sleep(1.0)
++        waited += 1.0
++        payload = await claim_next_exec()
++    if payload is None:
++        return Response(status_code=204)
++    return Response(content=payload, media_type="application/json", status_code=200)
+diff --git a/apps/api/src/api/routers/api/piops/results.py b/apps/api/src/api/routers/api/piops/results.py
+new file mode 100644
+index 0000000..21c77ad
+--- /dev/null
++++ b/apps/api/src/api/routers/api/piops/results.py
+@@ -0,0 +1,36 @@
++"""POST /api/piops/results — store a PiOps result (form field "result" = result JSON)."""
++
++import json
++from typing import Any
++
++from db.accessors import result as result_accessor
++from fastapi import APIRouter, HTTPException, Request
++from pydantic import BaseModel
++
++router = APIRouter()
++
++
++class AckResponse(BaseModel):
++    ack: str
++
++
++@router.post("", status_code=201, response_model=AckResponse, include_in_schema=False)
++async def post_piops_result(request: Request) -> AckResponse:
++    form = await request.form()
++    raw = form.get("result")
++    if not isinstance(raw, str) or not raw:
++        raise HTTPException(status_code=400, detail="form field 'result' missing")
++    try:
++        data: Any = json.loads(raw)
++    except ValueError as exc:
++        raise HTTPException(status_code=422, detail=f"result is not valid JSON: {exc}") from exc
++    if not isinstance(data, dict):
++        raise HTTPException(status_code=422, detail="result must be a JSON object")
++    job_id = data.get("job_id")
++    status = data.get("status")
++    if not isinstance(job_id, str) or not job_id:
++        raise HTTPException(status_code=422, detail="result.job_id missing")
++    if not isinstance(status, str) or not status:
++        raise HTTPException(status_code=422, detail="result.status missing")
++    await result_accessor.store(str(job_id), data, None)
++    return AckResponse(ack=str(job_id))
+diff --git a/packages/py/db/src/db/accessors/job.py b/packages/py/db/src/db/accessors/job.py
+index 662f853..be87811 100644
+--- a/packages/py/db/src/db/accessors/job.py
++++ b/packages/py/db/src/db/accessors/job.py
+@@ -41,3 +41,24 @@ async def claim_next() -> str | None:
+         row = result.first()
+         await session.commit()
+     return row[0] if row else None
++
++
++async def claim_next_exec() -> str | None:
++    """P-24: like claim_next, but only jobs whose payload type is "exec" (PiOps queue).
++
++    The LIKE marker matches the pydantic-dumped payload ('"type": "exec"'); LIKE is
++    portable across Postgres and SQLite, unlike json operators.
++    """
++    marker = '%"type": "exec"%'
++    stmt = text(
++        "UPDATE jobs SET claimed_at = :now "
++        "WHERE id = (SELECT id FROM jobs WHERE claimed_at IS NULL "
++        "AND payload LIKE :marker "
++        "    ORDER BY created_at ASC LIMIT 1) "
++        "RETURNING payload"
++    )
++    async with engine.get_session_maker() as session:
++        result = await session.execute(stmt, {"now": datetime.now(UTC), "marker": marker})
++        row = result.first()
++        await session.commit()
++    return row[0] if row else None
+diff --git a/packages/py/env/src/env/orchestrator.py b/packages/py/env/src/env/orchestrator.py
+index 74ea302..f7ed8ad 100644
+--- a/packages/py/env/src/env/orchestrator.py
++++ b/packages/py/env/src/env/orchestrator.py
+@@ -14,6 +14,10 @@ from env._mistral_secrets import WorkspaceSecret
+ 
+ class Env(BaseEnv):
+     orch_api_key: Annotated[str | None, WorkspaceSecret()] = None
++    # P-24: PiOps contract key. The Pi sends it as Authorization Bearer + X-PiOps-Key
++    # (the Apps gateway strips Authorization, same as X-PageRunner-Key). WorkspaceSecret
++    # -> the deployed app reads workspace secret PIOPS_API_KEY. Never commit a real value.
++    piops_api_key: Annotated[str | None, WorkspaceSecret()] = None
+     # B-39: server-side long-poll on the intake result readback, so agents do not have to
+     # tight-poll `GET /api/intake/results/{job_id}` (connector gateway answers fast polling
+     # bursts with HTTP 429). INTAKE_DEFAULT_WAIT_S is the wait applied when the caller omits
