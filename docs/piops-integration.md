@@ -46,6 +46,10 @@ ist die Orchestrator-Auth für die `/api/piops/*`-Pfade, siehe „Was wir brauch
   (`enqueue_piops_job`/`get_piops_result`); **P-29–P-31**: Co-Location-Doku, gefrorene Contracts
   in `docs/contracts/`, Audit-Retention
 
+## Mirror im PageRunner-Repo
+
+Der Orchestrator-Patch ist gespiegelt als `tools/patches/orchestrator-piops-routes.patch` (Basis-Fixtures unter `tests/fixtures/orchestrator_*_2bc449e.py.txt`, Apply-Test in `tests/test_orchestrator_patches.py`). Apply auf dem Pi: `git -C ~/pagerunner-orchestrator apply tools/patches/orchestrator-piops-routes.patch` (aus diesem Repo) statt aus dem piops-Repo.
+
 ## Was wir von PageRunner-Seite brauchen
 
 1. **P-24**: Orchestrator akzeptiert `X-PiOps-Key` auf den `/api/piops/*`-Pfaden

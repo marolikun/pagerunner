@@ -11,8 +11,12 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
+      # patches must keep their exact bytes (leading space on empty context lines!):
+      # never let whitespace fixers touch tools/patches/*.patch
       - id: trailing-whitespace
+        exclude: ^tools/patches/.*\.patch$
       - id: end-of-file-fixer
+        exclude: ^tools/patches/.*\.patch$
       - id: check-yaml
       - id: check-json
       - id: check-toml

@@ -315,3 +315,45 @@ def test_job_list_patch_applies_on_real_bf68a89_files(tmp_path: Path) -> None:
     assert 'operation_id="list_pagerunner_jobs"' in jobs_text  # B-45 GET handler
     assert "list_recent" in jobs_text
     assert "async def list_recent" in acc_text  # B-45 db accessor
+
+
+PIOPS_PATCH = PATCHES / "orchestrator-piops-routes.patch"
+
+
+def test_piops_routes_patch_applies_on_2bc449e_fixtures(tmp_path: Path) -> None:
+    # P-24 (piops): dedicated /api/piops/* routes with their own key, mirrored from the
+    # piops repo PR #29. The patch must apply cleanly on the orchestrator base 2bc449e,
+    # reconstructed here from the shipped fixtures.
+    import subprocess
+
+    fixtures = REPO / "tests" / "fixtures"
+    tree = tmp_path / "orch"
+    for rel, fixture in (
+        ("packages/py/env/src/env/orchestrator.py", "orchestrator_env_2bc449e.py.txt"),
+        ("packages/py/db/src/db/accessors/job.py", "orchestrator_db_accessors_job_2bc449e.py.txt"),
+    ):
+        target = tree / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text((fixtures / fixture).read_text(encoding="utf-8"), encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tree)], check=True)
+    subprocess.run(["git", "-C", str(tree), "apply", "--check", str(PIOPS_PATCH)], check=True)
+
+
+def test_piops_routes_patch_content_contract() -> None:
+    # contract needles: dual-header auth (gateway strips Authorization), exec-only claim,
+    # the two routes, and the key never logged
+    patch = PIOPS_PATCH.read_text(encoding="utf-8")
+    for needle in (
+        "apps/api/src/api/routers/api/piops/jobs/next.py",
+        "apps/api/src/api/routers/api/piops/results.py",
+        "X-PiOps-Key",
+        "secrets.compare_digest",
+        "claim_next_exec",
+        "payload LIKE :marker",
+        "piops_api_key",
+        "status_code=204",
+        "status_code=201",
+    ):
+        assert needle in patch, needle
+    # the PageRunner intake routes must stay untouched by this patch
+    assert "api/routers/api/intake" not in patch

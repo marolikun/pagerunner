@@ -1,0 +1,32 @@
+"""Settings for the PageRunner cloud orchestrator (queue + results endpoints).
+
+``orch_api_key`` is the Bearer key the Pi sends (PAGE_RUNNER_API_KEY). Marked
+``WorkspaceSecret`` so a deployed app reads it from the Mistral workspace secret
+``ORCH_API_KEY`` (Studio -> Secrets Manager); locally it comes from ``.env``.
+Never commit a real value.
+"""
+
+from typing import Annotated
+
+from env._base import BaseEnv
+from env._mistral_secrets import WorkspaceSecret
+
+
+class Env(BaseEnv):
+    orch_api_key: Annotated[str | None, WorkspaceSecret()] = None
+    # B-39: server-side long-poll on the intake result readback, so agents do not have to
+    # tight-poll `GET /api/intake/results/{job_id}` (connector gateway answers fast polling
+    # bursts with HTTP 429). INTAKE_DEFAULT_WAIT_S is the wait applied when the caller omits
+    # `wait_s` (0 = off, classic immediate-404 polling); INTAKE_WAIT_S_MAX is the hard cap
+    # for any single request. Measured live 2026-11-27: the connector gateway cuts held
+    # requests somewhere between ~10 s and ~45 s ("did not answer"), while wait_s=10 reliably
+    # holds and returns — so the cap defaults to 10 s, safely below the gateway timeout.
+    # intake_default_wait_s is WorkspaceSecret-marked on purpose: a deployed app then pulls the
+    # workspace secret `intake_default_wait_s` (name matched case-insensitively, so the
+    # lowercase name the Studio console accepts works) automatically at startup — no Studio
+    # binding on the module needed. intake_wait_s_max stays a plain code default.
+    intake_default_wait_s: Annotated[float, WorkspaceSecret()] = 0.0
+    intake_wait_s_max: float = 10.0
+
+
+env = Env()
