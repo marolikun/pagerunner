@@ -68,7 +68,7 @@ index 0000000..5f6ced8
 +_WAIT_S_MAX = 10.0
 +
 +
-+@router.get("", include_in_schema=False)
++@router.get("")  # schema-visible: Apps gateway forwards only OpenAPI-visible paths
 +async def next_piops_job(wait_s: float = 0.0) -> Response:
 +    deadline = min(max(wait_s, 0.0), _WAIT_S_MAX)
 +    waited = 0.0
@@ -102,7 +102,7 @@ index 0000000..21c77ad
 +    ack: str
 +
 +
-+@router.post("", status_code=201, response_model=AckResponse, include_in_schema=False)
++@router.post("", status_code=201, response_model=AckResponse)  # schema-visible: gateway forwards schema paths only
 +async def post_piops_result(request: Request) -> AckResponse:
 +    form = await request.form()
 +    raw = form.get("result")

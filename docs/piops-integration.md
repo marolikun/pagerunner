@@ -50,6 +50,8 @@ ist die Orchestrator-Auth für die `/api/piops/*`-Pfade, siehe „Was wir brauch
 
 Der Orchestrator-Patch ist gespiegelt als `tools/patches/orchestrator-piops-routes.patch` (Basis-Fixtures unter `tests/fixtures/orchestrator_*_2bc449e.py.txt`, Apply-Test in `tests/test_orchestrator_patches.py`). Apply auf dem Pi: `git -C ~/pagerunner-orchestrator apply tools/patches/orchestrator-piops-routes.patch` (aus diesem Repo) statt aus dem piops-Repo.
 
+**Wichtig (live RCA 2026-12-10):** Die `/api/piops/*`-Routen müssen **schema-sichtbar** bleiben (kein `include_in_schema=False`) — das Apps-Gateway leitet nur OpenAPI-sichtbare Pfade an das Modul weiter; schema-versteckte Pfade bekamen am Gateway ein 401, ohne je im Modul-Log aufzutauchen. Die Routen sind durch den eigenen `X-PiOps-Key` geschützt, daher ist die Sichtbarkeit im Schema unkritisch.
+
 ## Was wir von PageRunner-Seite brauchen
 
 1. **P-24**: Orchestrator akzeptiert `X-PiOps-Key` auf den `/api/piops/*`-Pfaden

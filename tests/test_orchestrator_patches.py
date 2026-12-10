@@ -355,5 +355,9 @@ def test_piops_routes_patch_content_contract() -> None:
         "status_code=201",
     ):
         assert needle in patch, needle
+    # the piops routes must stay OpenAPI-schema-visible: the Apps gateway only forwards
+    # schema-visible paths (live RCA 2026-12-10: include_in_schema=False -> 401 at the
+    # gateway, request never reached the module). They are protected by their own key.
+    assert "include_in_schema" not in patch
     # the PageRunner intake routes must stay untouched by this patch
     assert "api/routers/api/intake" not in patch
