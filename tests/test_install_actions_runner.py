@@ -153,7 +153,9 @@ def test_service_unit_readwritepaths_only_existing_dirs() -> None:
         encoding="utf-8"
     )
     rw = next(line for line in unit.splitlines() if line.startswith("ReadWritePaths="))
-    assert rw == "ReadWritePaths=/opt/actions-runner"
+    # runner dir + $HOME (CI jobs need writable HOME; both dirs must exist — a missing
+    # dir in ReadWritePaths crashes the unit with 226/NAMESPACE, live RCA #156)
+    assert rw == "ReadWritePaths=/opt/actions-runner /home/pagerunner"
     assert "ProtectSystem=strict" in unit
     assert "User=pagerunner" in unit
     assert "ExecStart=/opt/actions-runner/run.sh" in unit
