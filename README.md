@@ -246,6 +246,7 @@ sudo systemctl restart pagerunner
 - [docs/cloud-orchestrator.md](docs/cloud-orchestrator.md) — build plan for the Mistral-side cloud queue (B-28)
 - [docs/azure-vs-pagerunner.md](docs/azure-vs-pagerunner.md) — delta/gap analysis: Azure Playwright Workspaces/BAT vs. PageRunner on the Pi (B-38)
 - [docs/agent-task-loop.md](docs/agent-task-loop.md) — B-48 concept A: agent-guided task loop (iterative browse jobs with extract/readback) incl. guardrails + prompt template
+- [docs/piops-integration.md](docs/piops-integration.md) — sister project PiOps (host agent on the same Pi): interface brief and coupling points (P-24, P-32, B-59/B-21)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development workflow, code style, testing rules
 - [SECURITY.md](SECURITY.md) — security policy and how to report vulnerabilities
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community code of conduct (Contributor Covenant 2.1)
