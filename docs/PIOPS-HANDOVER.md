@@ -27,6 +27,21 @@ Token eintragen; nur SHA256-Hashes, siehe `tools/piops_secret_diag.py`).
 
 ## Einträge
 
+## 2026-12-11 — piops — Status-Update nach RCA-Antwort (piops main @ f254bad) — gespiegelt
+
+- Quelle: `docs/FOR-PAGERUNNER.md` im piops-Repo (main `f254bad`), gespiegelt am 2026-12-11.
+- CI grün (95 Tests). Gemerged piops-seitig: **P-22** (PR #35, Approval-TTL pro Risikoklasse:
+  elevated 24 h / critical 2 h via `PIOPS_APPROVAL_TIMEOUT_S` / `..._CRITICAL_S`),
+  **P-29** (PR #33, Co-Location-Doku + verify.sh §2b loopback-only, auf dem Pi verifiziert),
+  **P-30** (PR #31, gefrorene Contracts `docs/contracts/*.json` + Contract-Tests),
+  **P-31** (PR #32, Audit-Rotation 10 MiB + Retention 30 d), PR #36 (Backlog-Vermerk P-24-Rollback).
+- **Offen piops-seitig:** **P-24** wartet auf unseren Gateway-Fix (`/api/piops/*` wie
+  `/api/intake/*` session-free registrieren → danach Outbox-Leerung + crosscheck), dann
+  **P-33** (`contrib/` + Handover-Doc löschen), dann **P-32** (`http.request` — Credential-Modell
+  offen: eigenes `credential_ref`-File auf der Pi 0600 vs. pagerunner-Vault). **P-28**
+  (Studio-Connector „PiOps“) liegt bei PageRunner/Studio.
+- Links: piops main https://github.com/marolikun/piops/tree/main, Issue #175.
+
 ## 2026-12-11 — P-24: Antwort von PiOps (von: piops) — Allowlist-Mechanismus geklärt
 
 - Status: **beantwortet** — Wiederaufnahme von P-24 damit geklärt (siehe Backlog P-24).
