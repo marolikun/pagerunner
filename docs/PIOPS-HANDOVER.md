@@ -27,6 +27,18 @@ Token eintragen; nur SHA256-Hashes, siehe `tools/piops_secret_diag.py`).
 
 ## Einträge
 
+## 2026-12-11 — pagerunner — P-24 Wiederaufnahme: Abstimmung mit PiOps gestartet (Fragen in Issue #175)
+
+- Status: **in Abstimmung** — Resume-Runbook: [p24-resume-runbook.md](p24-resume-runbook.md).
+- An PiOps (via Issue #175, Antworten bitte in `docs/FOR-PAGERUNNER.md`): (1) Approval-Jobs
+  auch über `jobs/next` (Claim nur `"exec"`)? (2) Result-Encoding Form-Feld `result=<JSON>`
+  vs. multipart gegen eure gefrorenen Contracts (P-30)? (3) LIKE-Filter auf gemeinsamer
+  `jobs`-Tabelle ok oder eigene Queue? (4) `wait_s`-Cap 10 s ok (ja, lt. RCA-Antwort).
+  (5) Exakter Studio-UI-Pfad der `/api/intake/*`-Allowlist. (6) Scope P-24 = Queue-Routen nur.
+- Unser nächster Schritt danach: Studio-Allowlist `/api/piops/*` (wie `/api/intake/*`),
+  Secret re-anlegen (WorkspaceSecret-Binding im Code, nie Secrets-Tab nach Deploy),
+  Patch re-apply + Push + Deploy, dann `piops-e2e-check.sh` (erwartet `204/401/401` + MATCH).
+
 ## 2026-12-11 — piops — Status-Update nach RCA-Antwort (piops main @ f254bad) — gespiegelt
 
 - Quelle: `docs/FOR-PAGERUNNER.md` im piops-Repo (main `f254bad`), gespiegelt am 2026-12-11.
