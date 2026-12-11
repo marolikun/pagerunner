@@ -96,6 +96,10 @@ open items move to GitHub Issues.
 
 ## Cross-Project: PiOps-Koordination (P-xx)
 
+Briefkasten für den Austausch mit PiOps: [PIOPS-HANDOVER.md](PIOPS-HANDOVER.md) (Gegenstück im
+piops-Repo: `docs/FOR-PAGERUNNER.md`); laufender Dialog über das GitHub-Issue „Cross-Project
+Handover" (Label `cross-project`).
+
 P-xx-Items betreffen das Zusammenspiel mit dem Schwesternprojekt **PiOps** (`marolikun/piops`,
 privat, Host-Agent auf derselben Pi) und dessen Orchestrator-Seite (`marolikun/pagerunner-orchestrator`).
 Orchestrator-Änderungen werden als Patch gespiegelt (`tools/patches/orchestrator-*.patch` + Fixtures +
