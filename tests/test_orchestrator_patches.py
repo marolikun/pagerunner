@@ -340,16 +340,19 @@ def test_piops_routes_patch_applies_on_2bc449e_fixtures(tmp_path: Path) -> None:
 
 
 def test_piops_routes_patch_content_contract() -> None:
-    # contract needles: dual-header auth (gateway strips Authorization), exec-only claim,
-    # the two routes, and the key never logged
+    # contract needles: dual-header auth (gateway strips Authorization), PiOps claim
+    # covering exec AND approval (PiOps answer to Issue #175, 2026-12-11), the two
+    # routes, and the key never logged
     patch = PIOPS_PATCH.read_text(encoding="utf-8")
     for needle in (
         "apps/api/src/api/routers/api/piops/jobs/next.py",
         "apps/api/src/api/routers/api/piops/results.py",
         "X-PiOps-Key",
         "secrets.compare_digest",
-        "claim_next_exec",
-        "payload LIKE :marker",
+        "claim_next_piops",
+        "payload LIKE :m_exec",
+        "payload LIKE :m_approval",
+        '"type": "approval"',
         "piops_api_key",
         "status_code=204",
         "status_code=201",

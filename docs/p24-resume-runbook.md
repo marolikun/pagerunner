@@ -9,8 +9,10 @@ RCA: [p24-rollback-rca.md](p24-rollback-rca.md). PiOps-Antwort (Allowlist-Mechan
 
 - Orchestrator stellt **dedizierte Queue-Pfade** bereit: `GET /api/piops/jobs/next`
   (204 leer | 200 Job-JSON, `?wait_s=` Long-Poll gedeckelt auf 10 s, ein GET = ein Job,
-  nur `type: "exec"`-Jobs — Claim via `claim_next_exec()`) und `POST /api/piops/results`
-  (201 Ack, Form-Feld `result=<JSON>`).
+  Claim via `claim_next_piops()` — **type `exec` ODER `approval`**, atomar über
+  `UPDATE … WHERE claimed_at IS NULL` auf der gemeinsamen `jobs`-Tabelle; PiOps-Antwort
+  Issue #175 vom 2026-12-11) und `POST /api/piops/results` (201 Ack, Form-Feld
+  `result=<JSON>`; Chunking P-26 läuft innerhalb des JSON, Server speichert unverändert).
 - Auth: `X-PiOps-Key` (Gateway streift `Authorization`, Custom-`X-*` gehen durch;
   Dual-Header wie B-31). Key als WorkspaceSecret `piops_api_key` (Code-Binding
   `env/orchestrator.py: piops_api_key` mit `WorkspaceSecret()`, nie Klartext im Modul-Tab).
@@ -53,15 +55,17 @@ RCA: [p24-rollback-rca.md](p24-rollback-rca.md). PiOps-Antwort (Allowlist-Mechan
 5. **Rollback:** Tabelle in [p24-rollback-rca.md](p24-rollback-rca.md) (Revert + Deploy +
    Secret löschen + `/etc/piops/env` bereinigen + restart).
 
-## Offene Abstimmungsfragen an PiOps (Vertrag) — siehe Issue #175 / PIOPS-HANDOVER.md
+## Abstimmungsfragen an PiOps — beantwortet 2026-12-11 (Issue #175 / `FOR-PAGERUNNER.md`, piops main `f254bad`+)
 
-1. Approval-Jobs: Kommen `{type:"approval"}` auch über `jobs/next`? Unser Claim filtert
-   nur `"exec"` — sollen exec **und** approval geclaimt werden?
-2. Result-Encoding: Form-Feld `result=<JSON>` (so im Patch) vs. multipart — bitte gegen
-   die gefrorenen Contracts (P-30, `docs/contracts/*.json` im piops-Repo) prüfen.
-3. Job-Filter: LIKE-Marker `'"type": "exec"'` auf der gemeinsamen `jobs`-Tabelle ok,
-   oder eigene Queue/Tabelle/Spalte bevorzugt?
-4. `wait_s`-Cap 10 s ok (PiOps-RCA-Antwort: ja).
-5. Gateway: exakter Studio-UI-Pfad, an dem `/api/intake/*` allowgelistet ist (damit
-   Markus `/api/piops/*` dort nur kopiert).
-6. Scope bestätigt: P-24 = Queue-Routen nur; P-26 Chunking / P-28 Connector später.
+1. **Approval-Jobs:** JA, kommen über `jobs/next` → Claim liefert `type IN (exec, approval)`.
+   Patch entsprechend geändert (`claim_next_piops`, `LIKE :m_exec OR :m_approval`).
+2. **Result-Encoding:** Form-Feld `result=<JSON>` korrekt (gefrorener Contract P-30);
+   Chunking (P-26) innerhalb des JSON (`part`/`part_size=800`/`total_parts`), jeder Chunk
+   eigener POST, kein multipart. Server speichert unverändert (Patch tut das).
+3. **Gemeinsame jobs-Tabelle:** OK bei atomarem Claim (`UPDATE … WHERE claimed_at IS NULL`,
+   nur unclaimed) — Patch erfüllt das. LIKE kollidiert nicht (pagerunner-Typen ≠ exec/approval).
+4. **`wait_s`-Cap 10 s:** OK (piops pollt wait_s=25, Server kappt auf 10).
+5. **Studio-Allowlist:** piops-seitig nicht bekannt — app-/connector-seitig, bei UNS
+   eintragen wie `/api/intake/*`.
+6. **Scope:** bestätigt — P-24 = Queue-Routen nur; P-26 piops-seitig bereits umgesetzt
+   (PR #26); P-28 (Connector) später.

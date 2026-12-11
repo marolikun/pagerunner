@@ -27,6 +27,18 @@ Token eintragen; nur SHA256-Hashes, siehe `tools/piops_secret_diag.py`).
 
 ## Einträge
 
+## 2026-12-11 — piops — Antworten auf die 6 P-24-Abstimmungsfragen (Issue #175) — gespiegelt
+
+- Quelle: `docs/FOR-PAGERUNNER.md` (piops main `f254bad`+), gespiegelt am 2026-12-11.
+  1. Approval-Jobs kommen über `jobs/next` → **Claim = type IN (exec, approval)** — Patch
+     angepasst (`claim_next_piops`, `LIKE :m_exec OR :m_approval`, atomar via `claimed_at IS NULL`).
+  2. Result-Encoding: Form-Feld `result=<JSON>` korrekt (Contract P-30); Chunking (P-26,
+     piops PR #26) innerhalb des JSON, jeder Chunk eigener POST; Server speichert unverändert.
+  3. Gemeinsame `jobs`-Tabelle OK bei atomarem Claim; LIKE kollidiert nicht.
+  4. `wait_s`-Cap 10 s OK (piops pollt wait_s=25).
+  5. Studio-Allowlist: piops-seitig nicht bekannt → bei uns eintragen wie `/api/intake/*`.
+  6. Scope bestätigt: P-24 = Queue-Routen nur; P-28 Connector später.
+
 ## 2026-12-11 — pagerunner — P-24 Wiederaufnahme: Abstimmung mit PiOps gestartet (Fragen in Issue #175)
 
 - Status: **in Abstimmung** — Resume-Runbook: [p24-resume-runbook.md](p24-resume-runbook.md).

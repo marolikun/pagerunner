@@ -48,11 +48,11 @@ index 0000000..5606f06
 +"""PiOps job queue routes: claim next exec job (GET /api/piops/jobs/next)."""
 diff --git a/apps/api/src/api/routers/api/piops/jobs/next.py b/apps/api/src/api/routers/api/piops/jobs/next.py
 new file mode 100644
-index 0000000..5f6ced8
+index 0000000..2555626
 --- /dev/null
 +++ b/apps/api/src/api/routers/api/piops/jobs/next.py
 @@ -0,0 +1,28 @@
-+"""GET /api/piops/jobs/next — atomically claim the oldest queued PiOps exec job.
++"""GET /api/piops/jobs/next — atomically claim the oldest queued PiOps job (exec or approval).
 +
 +One GET = one job. Supports long-poll via ?wait_s= (capped at 10 s; see B-39:
 +the connector gateway cuts held requests somewhere between ~10 s and ~45 s).
@@ -60,7 +60,7 @@ index 0000000..5f6ced8
 +
 +import asyncio
 +
-+from db.accessors.job import claim_next_exec
++from db.accessors.job import claim_next_piops
 +from fastapi import APIRouter, Response
 +
 +router = APIRouter()
@@ -72,17 +72,17 @@ index 0000000..5f6ced8
 +async def next_piops_job(wait_s: float = 0.0) -> Response:
 +    deadline = min(max(wait_s, 0.0), _WAIT_S_MAX)
 +    waited = 0.0
-+    payload = await claim_next_exec()
++    payload = await claim_next_piops()
 +    while payload is None and waited < deadline:
 +        await asyncio.sleep(1.0)
 +        waited += 1.0
-+        payload = await claim_next_exec()
++        payload = await claim_next_piops()
 +    if payload is None:
 +        return Response(status_code=204)
 +    return Response(content=payload, media_type="application/json", status_code=200)
 diff --git a/apps/api/src/api/routers/api/piops/results.py b/apps/api/src/api/routers/api/piops/results.py
 new file mode 100644
-index 0000000..21c77ad
+index 0000000..bad9352
 --- /dev/null
 +++ b/apps/api/src/api/routers/api/piops/results.py
 @@ -0,0 +1,36 @@
@@ -123,31 +123,41 @@ index 0000000..21c77ad
 +    await result_accessor.store(str(job_id), data, None)
 +    return AckResponse(ack=str(job_id))
 diff --git a/packages/py/db/src/db/accessors/job.py b/packages/py/db/src/db/accessors/job.py
-index 662f853..be87811 100644
+index 662f853..05a038f 100644
 --- a/packages/py/db/src/db/accessors/job.py
 +++ b/packages/py/db/src/db/accessors/job.py
-@@ -41,3 +41,24 @@ async def claim_next() -> str | None:
+@@ -41,3 +41,34 @@ async def claim_next() -> str | None:
          row = result.first()
          await session.commit()
      return row[0] if row else None
 +
 +
-+async def claim_next_exec() -> str | None:
-+    """P-24: like claim_next, but only jobs whose payload type is "exec" (PiOps queue).
++async def claim_next_piops() -> str | None:
++    """P-24: like claim_next, but only PiOps queue jobs: payload type "exec" OR "approval"
++    (PiOps dispatches approvals as {type: "approval"} over the same poll — Issue #175,
++    2026-12-11).
 +
-+    The LIKE marker matches the pydantic-dumped payload ('"type": "exec"'); LIKE is
-+    portable across Postgres and SQLite, unlike json operators.
++    LIKE markers match the pydantic-dumped payload ('"type": "exec"'); LIKE is portable
++    across Postgres and SQLite, unlike json operators. The single UPDATE ... WHERE
++    claimed_at IS NULL keeps the claim atomic (only unclaimed rows), which the PiOps
++    contract review accepted for the shared jobs table.
 +    """
-+    marker = '%"type": "exec"%'
 +    stmt = text(
 +        "UPDATE jobs SET claimed_at = :now "
 +        "WHERE id = (SELECT id FROM jobs WHERE claimed_at IS NULL "
-+        "AND payload LIKE :marker "
++        "AND (payload LIKE :m_exec OR payload LIKE :m_approval) "
 +        "    ORDER BY created_at ASC LIMIT 1) "
 +        "RETURNING payload"
 +    )
 +    async with engine.get_session_maker() as session:
-+        result = await session.execute(stmt, {"now": datetime.now(UTC), "marker": marker})
++        result = await session.execute(
++            stmt,
++            {
++                "now": datetime.now(UTC),
++                "m_exec": '%"type": "exec"%',
++                "m_approval": '%"type": "approval"%',
++            },
++        )
 +        row = result.first()
 +        await session.commit()
 +    return row[0] if row else None
