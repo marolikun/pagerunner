@@ -8,7 +8,8 @@ Two levels: discussion happens on **feature level (F-xx)** — the thematic bund
 the feature view below. The B-xx tables further down remain the detailed work-package
 register; their IDs are stable and are referenced from `docs/` (architecture,
 browse-jobs, …) and PR titles, so they are never renumbered. A feature's status = the
-status of its open packages.
+status of its open packages. **P-xx** items live in their own section below and cover
+cross-project coordination with PiOps (`marolikun/piops` + `marolikun/pagerunner-orchestrator`).
 
 This doc is the backlog of record today; when the repo goes public (B-24 / F-06) the
 open items move to GitHub Issues.
@@ -92,6 +93,18 @@ open items move to GitHub Issues.
 
 | B-62 | P2 | **form_submit-Erfolgserkennung zu starr** (campact-Lauf 2026-11-30, Jobs `campact-wdr-0030/0032/0035`: `success_text` „Dank“ nie sichtbar → false negatives, Retry-Loops, 6 Bestätigungsmails): OR-Kette `success_text` / `success_url_contains` / neu `success_any_change` (URL- oder DOM-Änderung nach Submit), alle teilen EINEN `timeout_s`-Deadline (vorher sequentiell je voller Timeout); neu `skip_if_text_visible` als Idempotenz-Guard vor dem Submit (Taxonomie `already_submitted`); klarere Validierungsfehler (`steps` bei form_submit → „use type browse“; auth-Block braucht eigenes Signal). Schema-Stolperstein geklärt: auth-Signal und Form-Signal sind zwei verschiedene Stellen | done | Umsetzung: `Job.success_any_change`/`skip_if_text_visible`, `_verify_success` als OR-Poll mit einem Deadline, `_check_not_already_submitted`, `AlreadySubmitted` (Taxonomie + parametrisierter Test), Contract regeneriert, mocksite `petition.html`/`petition_done.html` („Jetzt fehlt nur noch ein Klick“), 7 Unit-Tests + 3 Smoke-Tests, Doku browse-jobs.md §B-62 |
 | B-61 | P2 | **One-Shot-Profil-Setup `siteprofile init <host>`**: interaktiv die gewünschten Standardfelder abfragen (no echo, leer = überspringen), Vault-Refs automatisch mit Host-Scope anlegen (bestehende globale Refs nie verengen, bestehende gescopte Refs um den Host ergänzen), Site-Profil-Mapping selbst schreiben; optional `--login` (Credential + host→ref-Mapping, B-49). Werte werden nie gedruckt/geloggt. Ein Kommando statt `profile set` + `siteprofile set` + `sitecredential set` einzeln | done | Umsetzung: `ProfileStore.add_allowed_host`, `siteprofile init` in `__main__.py` (Profilname default = erstes Host-Label), 3 CLI-Tests (Werte nie im Output, global bleibt `*`, Host wird ergänzt, ungültiger Host/Feld → exit 2). Doku: runbook §3, site-profiles.md |
+
+## Cross-Project: PiOps-Koordination (P-xx)
+
+P-xx-Items betreffen das Zusammenspiel mit dem Schwesternprojekt **PiOps** (`marolikun/piops`,
+privat, Host-Agent auf derselben Pi) und dessen Orchestrator-Seite (`marolikun/pagerunner-orchestrator`).
+Orchestrator-Änderungen werden als Patch gespiegelt (`tools/patches/orchestrator-*.patch` + Fixtures +
+Apply-Tests in `tests/test_orchestrator_patches.py`) und auf der Pi per `git apply` + Push (fine-grained
+PAT, da die Pi-SSH-Keys read-only sind) + `mistral apps deploy` ausgerollt.
+
+| ID | Priority | Item | Status | Notes |
+| --- | --- | --- | --- | --- |
+| P-24 | P2 | ⚠️ **ACHTUNG, KOMPLIZIERT** — **PiOps-Queue-Routen am Orchestrator**: `GET /api/piops/jobs/next` + `POST /api/piops/results` mit `X-PiOps-Key` (Dual-Header; Gateway streift `Authorization`), exec-only Claim, Env `piops_api_key` (Workspace-Secret). Patch gespiegelt (#166), Diagnose/E2E-Tools (#167/#168), Schema-Visibility-Fix (#169). **2026-12-11 geparkt + zurückgerollt**: die Apps-Gateway-Allowlist weist `/api/piops/*` mit `session_expired`-401 ab — Requests erreichen das Modul nie (Modul-Log leer), `mistral.json`-Routen (`{"path": "/api/piops/..."}`) ändern nichts, auch nicht schema-sichtbar. Workspace-Secret verifiziert (`piops_secret_diag.py` → `VERDICT: MATCH`). **Wiederaufnahme:** Gateway-Allowlist klären (App-Level-Routes in der Studio-UI / Route-Syntax). Vollständige RCA + Rollback-Anleitung: [p24-rollback-rca.md](p24-rollback-rca.md); Übergabe-Brief: [piops-integration.md](piops-integration.md) | parked | Rollback verifiziert 2026-12-11 (Orchestrator-main `dda8329`, Secret gelöscht, `/etc/piops/env` bereinigt); Ursprungszustand läuft (Chat→Queue→Pi→Internet→Result live bewiesen, Job `chat-demo-0001`; Health ok, keine 401 im Poll-Log) |
 
 ## Dependency policy (PO decision 2026-11-17)
 
