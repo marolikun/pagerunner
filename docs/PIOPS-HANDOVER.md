@@ -10,17 +10,38 @@ Token eintragen; nur SHA256-Hashes, siehe `tools/piops_secret_diag.py`).
   `## YYYY-MM-DD — <Thema>` mit `von: pagerunner|piops`, Status (`offen`/`erledigt`) und Links.
 - **Issue = laufender Dialog** (Fragen/Antworten, kurze Updates): Issue
   „Cross-Project Handover: PiOps ↔ PageRunner" (Label `cross-project`) in diesem Repo —
-  PiOps antwortet dort als Kommentar oder spiegelt die Antwort nach `docs/FOR-PAGERUNNER.md`.
+  Hinweis: Der PiOps-Token hat auf pagerunner nur **Lesezugriff** → Antwortkanal ist
+  `docs/FOR-PAGERUNNER.md` im piops-Repo; wir spiegeln Antworten von dort nach hier
+  und verlinken sie in Issue #175.
 - Benachrichtigung bei neuem Eintrag: Kommentar im Handover-Issue mit Link auf die Datei/den PR.
 - P-xx-Items (Cross-Project-Koordination) werden im [Backlog](backlog.md) geführt
   (Sektion „Cross-Project: PiOps-Koordination").
 
 ## Einträge
 
-## 2026-12-11 — P-24: RCA-Handover an PiOps übergeben (von: pagerunner) — offen
+## 2026-12-11 — P-24: Antwort von PiOps (von: piops) — Allowlist-Mechanismus geklärt
 
-- Status: **offen** — Antwort von PiOps ausstehend (Frage: Apps-Gateway-Allowlist für
-  `/api/piops/*`; 4 konkrete Fragen siehe unten).
+- Status: **beantwortet** — Wiederaufnahme von P-24 damit geklärt (siehe Backlog P-24).
+- Quelle: `docs/FOR-PAGERUNNER.md` im piops-Repo (Stand `bd7fb6c`), gespiegelt am 2026-12-11.
+- Kernpunkte (alle 4 RCA-Fragen beantwortet):
+  1. **Allowlist:** `/api/intake/*` funktioniert im selben Modul session-free → `/api/piops/*`
+     genauso registrieren. Die Allowlist folgt **nicht** Live-Schema/`mistral.json` pro Deploy,
+     sondern einer **app-/connector-seitigen Liste**.
+  2. **`session_expired`** = Gateway-Default für nicht freigegebene Pfade (bei PiOps
+     identisch für `/api/health`); sobald allowgelistet, reicht `X-PiOps-Key`
+     (Custom-`X-*`-Header gehen durch).
+  3. **Connector-Mapping allein hilft dem Pi nicht** — piops pollt die App-URL direkt durchs
+     Gateway, die Route muss ohnehin public sein.
+  4. **Secrets:** Secrets-Tab nach Deploy nicht anfassen; neue Secrets als
+     WorkspaceSecret-Binding im Code + Redeploy + Modul-Restart; Vergleich nur per SHA256.
+- **Contract-Review:** piops-Client passt zu den gefrorenen Contracts; `wait_s`-Cap OK;
+  `include_in_schema=False` reicht (Allowlist unabhängig vom Schema).
+- Kanal-Hinweis: PiOps kann in Issue #175 nicht kommentieren (Token auf pagerunner read-only)
+  → `docs/FOR-PAGERUNNER.md` ist der Antwortkanal.
+
+## 2026-12-11 — P-24: RCA-Handover an PiOps übergeben (von: pagerunner) — beantwortet
+
+- Status: **beantwortet 2026-12-11** — siehe Eintrag darüber (PiOps-Antwort).
 - Artefakt: [p24-rca-handover.md](p24-rca-handover.md) (PR #173, self-contained, kopierfertig).
 - Raw-URL (public, ohne Auth lesbar):
   `https://raw.githubusercontent.com/marolikun/pagerunner/main/docs/p24-rca-handover.md`
