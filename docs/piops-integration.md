@@ -50,12 +50,18 @@ ist die Orchestrator-Auth für die `/api/piops/*`-Pfade, siehe „Was wir brauch
 
 Der Orchestrator-Patch ist gespiegelt als `tools/patches/orchestrator-piops-routes.patch` (Basis-Fixtures unter `tests/fixtures/orchestrator_*_2bc449e.py.txt`, Apply-Test in `tests/test_orchestrator_patches.py`). Apply auf dem Pi: `git -C ~/pagerunner-orchestrator apply tools/patches/orchestrator-piops-routes.patch` (aus diesem Repo) statt aus dem piops-Repo.
 
-**Wichtig (live RCA 2026-12-10):** Die `/api/piops/*`-Routen müssen **schema-sichtbar** bleiben (kein `include_in_schema=False`) — das Apps-Gateway leitet nur OpenAPI-sichtbare Pfade an das Modul weiter; schema-versteckte Pfade bekamen am Gateway ein 401, ohne je im Modul-Log aufzutauchen. Die Routen sind durch den eigenen `X-PiOps-Key` geschützt, daher ist die Sichtbarkeit im Schema unkritisch.
+**Wichtig (live RCA 2026-12-10/11):** Die `/api/piops/*`-Routen müssen **schema-sichtbar** bleiben (kein `include_in_schema=False`) — notwendige, aber **nicht hinreichende** Bedingung: auch schema-sichtbar wurden sie am Apps-Gateway mit `session_expired`-401 abgewiesen und erreichten das Modul nie (Modul-Log leer), während `/api/jobs/next` durchgeht. Die Gateway-Allowlist folgt offenbar weder dem Live-Schema noch `mistral.json`-Routen pro Deploy. Details + Rollback: `docs/p24-rollback-rca.md`. Routen sind durch den eigenen `X-PiOps-Key` geschützt.
 
 ## Was wir von PageRunner-Seite brauchen
 
 1. **P-24**: Orchestrator akzeptiert `X-PiOps-Key` auf den `/api/piops/*`-Pfaden
-   (aktuell 401 → Ergebnisse spolen in die Outbox, Retry automatisch)
+   — **PARKIERT 2026-12-11 nach Rollback.** Live-RCA: die Routen sind deployt und schema-sichtbar
+   (Commit `aa80f7f`), werden aber am Apps-Gateway mit `session_expired`-401 abgewiesen und
+   erreichen das Modul nie (Modul-Log bleibt leer für `/api/piops/*`, während `/api/jobs/next`
+   durchgeht). `mistral.json`-Routen (`{"path": "/api/piops/..."}`) änderten daran nichts.
+   Workspace-Secret `piops_api_key` verifiziert (`VERDICT: MATCH`), Modul-Env ok.
+   → Wiederaufnahme: Gateway-Allowlist klären (App-Level-Routes in Studio / Route-Syntax) —
+   Details in `docs/p24-rollback-rca.md`. Rollback siehe dort.
 2. Repo-Zugriff: Collaborator (write) auf `marolikun/piops` für den Assistenten — Repo nicht public
 
 ## Spielregeln fürs Zusammenspielen
