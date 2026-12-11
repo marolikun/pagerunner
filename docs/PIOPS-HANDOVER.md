@@ -13,7 +13,8 @@ Token eintragen; nur SHA256-Hashes, siehe `tools/piops_secret_diag.py`).
   PiOps antwortet dort als Kommentar oder spiegelt die Antwort nach `docs/FOR-PAGERUNNER.md`.
 - Benachrichtigung bei neuem Eintrag: Kommentar im Handover-Issue mit Link auf die Datei/den PR.
 - P-xx-Items (Cross-Project-Koordination) werden im [Backlog](backlog.md) geführt
-  (Sektion „Cross-Project: PiOps-Koordination").
+  (Sektion „Cross-Project: PiOps-Koordination“).
+- Briefing für die PiOps-Seite (Kollaborationsregeln + Kanäle): [piops-briefing.md](piops-briefing.md).
 
 ## Einträge
 
