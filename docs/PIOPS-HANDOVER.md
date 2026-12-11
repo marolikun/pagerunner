@@ -14,6 +14,13 @@ Token eintragen; nur SHA256-Hashes, siehe `tools/piops_secret_diag.py`).
   `docs/FOR-PAGERUNNER.md` im piops-Repo; wir spiegeln Antworten von dort nach hier
   und verlinken sie in Issue #175.
 - Benachrichtigung bei neuem Eintrag: Kommentar im Handover-Issue mit Link auf die Datei/den PR.
+- **Absprache Kommunikation (PO Markus, 2026-12-11):** (1) Hat die PageRunner-Seite etwas
+  Relevantes für PiOps, wird es hier als dated Eintrag + Kommentar in Issue #175 vermerkt UND
+  Markus wird aktiv angesprochen („bitte PiOps Bescheid geben, dort nachzusehen"). (2) Umgekehrt
+  prüft die PageRunner-Seite bei jeder relevanten Aktion, ob eine PiOps-Antwort vorliegt
+  (Issue #175 + `docs/FOR-PAGERUNNER.md`; mangels Direktzugriff: Markus pastet neue Einträge hier
+  rein, sie werden gespiegelt). (3) Die PageRunner-Seite treibt den Austausch aktiv voran, sobald
+  ein Thema für PiOps relevant ist (z. B. P-24).
 - P-xx-Items (Cross-Project-Koordination) werden im [Backlog](backlog.md) geführt
   (Sektion „Cross-Project: PiOps-Koordination“).
 - Briefing für die PiOps-Seite (Kollaborationsregeln + Kanäle): [piops-briefing.md](piops-briefing.md).
