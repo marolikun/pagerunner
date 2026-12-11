@@ -1,5 +1,24 @@
 # P-24: Rollback-Anleitung + RCA-Checkliste (Stand 2026-12-10, nach dem 401-Vorfall)
 
+## Update 2026-12-11 — PiOps-Antwort: Gateway-Allowlist-Mechanismus geklärt
+
+PiOps hat die RCA ([p24-rca-handover.md](p24-rca-handover.md)) beantwortet (Eintrag in
+`docs/FOR-PAGERUNNER.md` im piops-Repo, gespiegelt in [PIOPS-HANDOVER.md](PIOPS-HANDOVER.md)):
+
+1. Die Allowlist folgt **nicht** Live-Schema/`mistral.json` pro Deploy, sondern einer
+   **app-/connector-seitigen Liste**. `/api/intake/*` funktioniert im selben Modul
+   session-free → `/api/piops/*` **genauso registrieren** (dort, wo `/api/intake/*` freigegeben wurde).
+2. `401 {"error":"session_expired"}` ist der **Gateway-Default für nicht freigegebene Pfade**
+   (Request erreicht das Modul nie — Modul-Log bleibt leer). Sobald allowgelistet, reicht
+   `X-PiOps-Key` (Custom-`X-*`-Header gehen durchs Gateway).
+3. Connector-Mapping allein hilft dem Pi nicht — piops pollt die App-URL direkt durchs
+   Gateway, die Route muss ohnehin public sein.
+4. Secrets-Tab nach Deploy **nicht** anfassen; neue Secrets als WorkspaceSecret-Binding im
+   Code + Redeploy + Modul-Restart; Werte write-only, Vergleich nur per SHA256.
+
+Contract-Review von PiOps: Client passt zu den gefrorenen Contracts, `wait_s`-Cap OK,
+`include_in_schema=False` reicht (Allowlist unabhängig vom Schema).
+
 ## Aktueller Stand (2026-12-10 ~00:05)
 
 - **Lokal auf der Pi alles ok**: manuelle `--job-file`-Jobs, Health, self-hosted GH-Runner, Unit-CI.
