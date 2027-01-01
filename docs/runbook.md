@@ -210,6 +210,8 @@ The mock-site checks 3–5 are also automated as integration tests in CI
   chromium re-download with `PLAYWRIGHT_BROWSERS_PATH` on playwright bump → restart →
   health check). Rollback: `sudo git -C /opt/pagerunner reset --hard <sha>` + restart
   (editable install makes rollback instant).
+  **Betriebsbestätigt 2027-01-01:** playwright-Bump 1.65.3→1.66.1 löste automatisch
+  `playwright install chromium` (v1260, arm64) in `/opt/pagerunner-browsers` aus + Health grün.
 - **Evidence retention (B-44) + perms (B-66):** artifacts (screenshots/videos/extracts)
   live in `/var/lib/pagerunner/artifacts`, files `0600`, dir `0700`. The daily systemd
   timer `pagerunner-artifacts.timer` runs `pagerunner artifacts prune`, deleting artifacts
