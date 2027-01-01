@@ -109,6 +109,11 @@ repository you control. Endpoints mount under `/api`, so the Pi's base URL is
    `tools/patches/orchestrator-intake-connector.patch`; click-through:
    `docs/studio-connector-setup.md`. Remaining: Slack/e-mail → webhook triggers
    (`create_trigger` MCP tools) hitting the same intake route.
+   **Live-Validierung 2027-01-01 (Vibe-Session):** Screenshot-Job `youtube.com` lief
+   produktiv durch die ganze Kette (Chat → Connector → Cloud-Queue → Pi → Readback):
+   24 s Laufzeit, Consent-Overlay automatisch via `accept_cookies`, `final_url` korrekt,
+   Readback 8 Chunks à 1500 sauber zusammensetzbar — erster Real-World-Beweis am
+   „schwierigen" Ziel (bisher nur example.com).
    **B-45 job history (Spec done, PR #125):** `GET /api/intake/jobs` (operation_id
    `list_pagerunner_jobs`, query `limit` default 20/max 100, optional `status` filter) →
    array of job summaries newest-first (job_id, type, status, error_taxonomy/message,

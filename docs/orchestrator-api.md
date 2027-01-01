@@ -89,6 +89,16 @@ Same gateway-only auth as the intake route. Returns the newest stored result for
   tight polling loops — fast poll bursts make the connector gateway answer
   HTTP 429 "rate limit exceeded" (60 s window); see the polling rule in
   [webhook-intake.md](webhook-intake.md).
+- **Chunked screenshot readback (B-58):** `part`/`part_size` query params (chat-safe defaults
+  `part=0`, `part_size=800` via `orchestrator-result-readback-chat-defaults.patch`; connector
+  gateway truncates responses at ~2.4 KB, so `part_size<=~1500` arrives intact).
+  ⚠️ **`part=-1` (whole image) is only honored on the raw API** — in the chat/connector
+  context it is **silently rewritten to `part=0`** (live 2027-01-01: no error, no warning).
+  Always check `total_parts` and fetch `part=0..total_parts-1`, or use the raw API for the
+  whole image. (Backlog B-71: warning-in-response requested.)
+- **Latency expectation (live 2027-01-01, screenshot-class job e.g. youtube.com):** execution
+  ~24 s; readback answers `404` for ~15–30 s after job end until the result is stored — use
+  `wait_s=10` long-poll; total enqueue → readable result ≈ 45–60 s.
 - `operation_id="get_pagerunner_result"` → MCP tool `get_pagerunner_result` in the Studio
   connector (patch `tools/patches/orchestrator-result-readback.patch`).
 - The runner-facing `POST {base}/jobs` keeps contract-key auth and is `include_in_schema=False`,
